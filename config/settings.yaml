@@ -1,0 +1,31 @@
+# Chhat Thandi Configuration
+
+llm:
+  provider: "gemini"
+  # Placeholder: replace with one of the current Gemini API free-tier models
+  # (e.g., gemini-4-hydrogen, gemini-3.8-flash, gemini-3.6-flash, gemini-3.5-flash-lite)
+  model: "<CHOOSE_GEMINI_MODEL>"
+  max_retries: 3
+  retry_delay_seconds: 2.0
+
+embeddings:
+  model_name: "paraphrase-multilingual-MiniLM-L12-v2"
+
+chroma:
+  persist_directory: "chroma_db"
+  collection_name: "chhat_thandi_docs"
+
+retrieval:
+  top_k: 5
+  min_relevance_score: 0.30
+
+location:
+  # TODO (unverified): Do not hardcode Rajasthan climate-zone defaults.
+  # The NDMA handbook map shows Rajasthan as mostly Hot & Dry (HD) with some Composite (CM).
+  # Confirm the specific city/district zone (e.g. Jaipur) before enforcing zone filtering.
+  climate_zone: null
+
+sources:
+  handbook_pdf: "data/Cool-Roof-Handbook.pdf"
+  lbnl_pdf: "data/1026804.pdf"
+  materials_yaml: "config/materials.yaml"
