@@ -1,0 +1,381 @@
+# materials.yaml - Chhat Thandi (cool roof advisor)
+#
+# SOURCE of every value below: NDMA, "Heatwave Action: House Owners' Guide to
+# Alternate Roof Cooling Solutions", April 2021 (Cool-Roof-Handbook.pdf).
+# printed_page = page number printed on the page; pdf_page = printed_page + 5.
+#
+# RULES
+# 1. The NDMA handbook gives cost, lifespan and a QUALITATIVE effectiveness label only.
+#    It gives NO saving percentages. Saving numbers come ONLY from the LBNL/IIIT field
+#    study (see source_docs.lbnl_report) and exist ONLY for white-coating (cool roof paint).
+#    Every other option keeps saving_* = null. Never guess a number for them.
+# 2. Never let the LLM invent numbers. calc/savings.py reads this file only.
+# 3. Handbook typos/inconsistencies are kept as-is and flagged in "check".
+# 4. zones: HD = Hot & Dry, WH = Warm & Humid, CM = Composite (handbook map, p.4).
+#    TODO: confirm which zone Jaipur falls in before using the zone filter.
+# 5. skill is my reading of the icons on each page: diy / expert. Please verify.
+
+source_docs:
+  ndma_handbook:
+    title: "Heatwave Action: House Owners' Guide to Alternate Roof Cooling Solutions"
+    publisher: "National Disaster Management Authority (NDMA), Govt. of India"
+    date: "April 2021"
+    file: "data/Cool-Roof-Handbook.pdf"
+  lbnl_report:
+    title: "Using Cool Roofs to Reduce Energy Use, Greenhouse Gas Emissions, and Urban Heat-island Effects: Findings from an India Experiment"
+    publisher: "Lawrence Berkeley National Laboratory with IIIT Hyderabad"
+    file: "data/1026804.pdf"
+    study_scope: "Two COMMERCIAL (office) buildings in Hyderabad with air conditioning. Not homes."
+
+facts:
+  - text: "Roof contributes up to 70% of the heat gain of a building during high temperatures."
+    printed_page: 5
+    pdf_page: 10
+  - text: "On an average, electricity bills increase by 15%-20% during heatwave for an urban household."
+    printed_page: 2
+    pdf_page: 7
+  - text: "Shading with trees (along with evaporation) can reduce ambient temperature near outer walls by 2 to 5 degrees C."
+    printed_page: 29
+    pdf_page: 34
+  - text: "Vertical green reduces building and internal temperatures by 2 to 8 degrees C."
+    printed_page: 29
+    pdf_page: 34
+  - text: "Properly installed awnings can reduce heat gain by 65% from south and 77% from east."
+    printed_page: 25
+    pdf_page: 30
+  - text: "Roof cooling surfaces need regular maintenance: clean with a soft broom, keep drains clear, do not drag items on the surface, repair small damage early."
+    printed_page: 30
+    pdf_page: 35
+
+options:
+  - id: bamboo_thatch_screen
+    name_en: "Bamboo, Thatch & Palm Leaves Roof Screen"
+    name_hi: "बांस / फूस / ताड़ पत्ते की छत स्क्रीन"
+    zones: [HD, WH, CM]
+    skill: diy
+    effectiveness_label: "Medium to High"
+    life_months_min: 6
+    life_months_max: 8
+    cost_raw: "< Rs 100/sqft"
+    cost_per_sqft_min: null
+    cost_per_sqft_max: 100
+    pros: ["Materials readily available", "High insulating capacity", "Light weight"]
+    cons: ["Prone to fire risk", "Ridge is the weakest point of thatch roof"]
+    weight_warning: false
+    saving_pct_min: null
+    saving_pct_max: null
+    saving_source: "TODO"
+    check: "Handbook also lists 'comparatively expensive to hard materials' although cost is < Rs 100/sqft."
+    source: {doc: ndma_handbook, printed_page: 7, pdf_page: 12}
+
+  - id: green_net_shading
+    name_en: "Green Net Shading"
+    name_hi: "ग्रीन नेट शेडिंग"
+    zones: [HD, WH, CM]
+    skill: diy_or_expert
+    effectiveness_label: "Medium"
+    life_months_min: 24
+    life_months_max: 36
+    cost_raw: "Rs 150-200/sqft"
+    cost_per_sqft_min: 150
+    cost_per_sqft_max: 200
+    pros: ["Highly durable to weather conditions", "Light weight"]
+    cons: ["Comparatively expensive to hard materials"]
+    weight_warning: false
+    saving_pct_min: null
+    saving_pct_max: null
+    saving_source: "TODO"
+    source: {doc: ndma_handbook, printed_page: 8, pdf_page: 13}
+
+  - id: roof_mist_cooling
+    name_en: "Roof Mist Cooling"
+    name_hi: "रूफ मिस्ट कूलिंग (पानी की फुहार)"
+    zones: [HD, WH, CM]
+    skill: diy_or_expert
+    effectiveness_label: "Good"
+    life_months_min: 36
+    life_months_max: 60
+    cost_raw: "Rs 100-150/sqft"
+    cost_per_sqft_min: 100
+    cost_per_sqft_max: 150
+    pros: ["Reduces cost of insulation and waterproofing", "Light weight"]
+    cons: ["Only effective in low relative humidity", "Unfavorable for areas with water supply problems"]
+    weight_warning: false
+    saving_pct_min: null
+    saving_pct_max: null
+    saving_source: "TODO"
+    source: {doc: ndma_handbook, printed_page: 9, pdf_page: 14}
+
+  - id: cool_roof_paint
+    name_en: "Cool Roof Paint"
+    name_hi: "कूल रूफ पेंट"
+    zones: [HD, WH, CM]
+    skill: diy_or_expert
+    effectiveness_label: "Good"
+    life_months_min: 36
+    life_months_max: 60
+    cost_raw: "< Rs 100/sqft"
+    cost_per_sqft_min: null
+    cost_per_sqft_max: 100
+    pros: ["Less costly than other cool roof options", "Easily applicable", "Acts as waterproof membrane"]
+    cons: ["Can be damaged by human movement and objects", "Water-based coating cannot be applied in winter and rainy season"]
+    weight_warning: false
+    season_limit: "Not in winter or rainy season (water-based coating)"
+    # --- measured/estimated savings (LBNL/IIIT study, commercial AC buildings in Hyderabad) ---
+    # Concrete roof -> white-coated roof (this is what cool roof paint does):
+    saving_pct_min: 10          # % of COOLING (air-conditioning) energy, NOT % of the whole bill
+    saving_pct_max: 19
+    saving_pct_applies_to: "cooling_energy_only"
+    saving_kwh_per_m2_year_min: 13
+    saving_kwh_per_m2_year_max: 14
+    saving_kwh_per_sqft_year_min: 1.21   # derived: 13 / 10.7639
+    saving_kwh_per_sqft_year_max: 1.30   # derived: 14 / 10.7639
+    # Old, grey/black roof -> white roof (stronger case, only if roof is dark):
+    saving_dark_roof_pct_min: 14
+    saving_dark_roof_pct_max: 26
+    saving_dark_roof_kwh_per_m2_year_min: 20
+    saving_dark_roof_kwh_per_m2_year_max: 22
+    saving_source: {doc: lbnl_report, pdf_pages: [3, 20, 23], section: "Abstract; 5 Discussion and Estimate of Energy Savings; Conclusions"}
+    saving_confidence: "low_to_medium"
+    saving_caveats:
+      - "Measured on commercial office buildings with AC in Hyderabad, not on homes. Homes using only fans or coolers will save less."
+      - "The concrete-to-white figure (10-19%) is an ESTIMATE: the report says the data were insufficient to measure white vs concrete directly, and assumes about two-thirds of the black-to-white saving."
+      - "Percentages apply to cooling energy only. The tool must NOT apply them to the full electricity bill."
+      - "The report values electricity at Rs 7/kWh (about 2011). Use the user's real tariff instead."
+    check: "Use kWh-per-sqft x roof area x user tariff for the rupee estimate. Do not use bill x percent unless the user's cooling share of the bill is known."
+    source: {doc: ndma_handbook, printed_page: 10, pdf_page: 15}
+
+  - id: gravel_roof
+    name_en: "Gravel Roof (Tar and Gravel / Built-Up Roofing)"
+    name_hi: "बजरी की छत (टार और ग्रेवल)"
+    zones: [HD, WH, CM]
+    skill: expert
+    effectiveness_label: "Medium to High"
+    life_months_min: 120
+    life_months_max: 360
+    cost_raw: "Rs 150-200/sqft"
+    cost_per_sqft_min: 150
+    cost_per_sqft_max: 200
+    pros: ["Excellent waterproofing", "Ultraviolet protection"]
+    cons: ["Higher installation cost", "Hazardous during installation"]
+    weight_warning: false
+    saving_pct_min: null
+    saving_pct_max: null
+    saving_source: "TODO"
+    check: "Page text also calls it 'inexpensive to install' while listing 'higher installation cost'."
+    source: {doc: ndma_handbook, printed_page: 11, pdf_page: 16}
+
+  - id: modified_bitumen_membrane
+    name_en: "Modified Bitumen Membrane"
+    name_hi: "मॉडिफाइड बिटुमेन मेम्ब्रेन"
+    zones: [HD, WH, CM]
+    skill: expert
+    effectiveness_label: "Medium"
+    life_months_min: 120
+    life_months_max: 360
+    cost_raw: "> Rs 200/sqft"
+    cost_per_sqft_min: 200
+    cost_per_sqft_max: null
+    pros: ["Excellent waterproofing", "Ultraviolet protection"]
+    cons: ["Higher installation cost", "Hazardous during installation"]
+    weight_warning: false
+    saving_pct_min: null
+    saving_pct_max: null
+    saving_source: "TODO"
+    source: {doc: ndma_handbook, printed_page: 12, pdf_page: 17}
+
+  - id: thermoplastic_membrane
+    name_en: "Thermoplastic Membrane"
+    name_hi: "थर्मोप्लास्टिक मेम्ब्रेन"
+    zones: [HD, WH, CM]
+    skill: expert
+    effectiveness_label: "Good"
+    life_months_min: 240
+    life_months_max: 360
+    cost_raw: "> Rs 200/sqft"
+    cost_per_sqft_min: 200
+    cost_per_sqft_max: null
+    pros: ["Weather resistant", "Good reflective properties", "Light weight"]
+    cons: ["Toxic properties", "Susceptible to water retention problems"]
+    weight_warning: false
+    saving_pct_min: null
+    saving_pct_max: null
+    saving_source: "TODO"
+    check: "Handbook lists 'low installation cost' but cost is > Rs 200/sqft. Contradiction in source."
+    source: {doc: ndma_handbook, printed_page: 13, pdf_page: 18}
+
+  - id: heat_insulation_tiles
+    name_en: "Heat Insulation Tiles"
+    name_hi: "हीट इंसुलेशन टाइल्स"
+    zones: [HD, WH, CM]
+    skill: expert
+    effectiveness_label: "Good"
+    life_months_min: 360
+    life_months_max: 600
+    cost_raw: "Rs 150-200/sqft"
+    cost_per_sqft_min: 150
+    cost_per_sqft_max: 200
+    pros: ["Low maintenance", "Provides thermal insulation", "Recyclable", "Highly durable to weather conditions"]
+    cons: ["Heavy, structural evaluation is necessary", "Ceramic tiles are fragile"]
+    weight_warning: true
+    saving_pct_min: null
+    saving_pct_max: null
+    saving_source: "TODO"
+    source: {doc: ndma_handbook, printed_page: 14, pdf_page: 19}
+
+  - id: hollow_tiles
+    name_en: "Hollow Terracotta / Concrete Tiles"
+    name_hi: "खोखली टेराकोटा / कंक्रीट टाइल्स"
+    zones: [HD, WH, CM]
+    skill: expert
+    effectiveness_label: "Good"
+    life_months_min: 360
+    life_months_max: 600
+    cost_raw: "Rs 150-200/sqft"
+    cost_per_sqft_min: 150
+    cost_per_sqft_max: 200
+    pros: ["Low maintenance", "Energy efficient", "Recyclable", "Fire resistant", "Highly durable to weather conditions"]
+    cons: ["Heavy, structural evaluation is necessary for concrete tiles", "Clay tiles are fragile"]
+    weight_warning: true
+    saving_pct_min: null
+    saving_pct_max: null
+    saving_source: "TODO"
+    source: {doc: ndma_handbook, printed_page: 15, pdf_page: 20}
+
+  - id: inverted_earthen_pots
+    name_en: "Inverted Earthen Pots"
+    name_hi: "उल्टे मिट्टी के घड़े"
+    zones: [HD, CM]
+    skill: expert
+    effectiveness_label: "Good"
+    life_months_min: 240
+    life_months_max: 360
+    cost_raw: "Rs 150-200/sqft"
+    cost_per_sqft_min: 150
+    cost_per_sqft_max: 200
+    pros: ["Provides thermal insulation", "Low maintenance", "Highly durable to weather conditions", "Traditionally practiced in hot and dry areas"]
+    cons: ["Heavy, structural evaluation is necessary"]
+    weight_warning: true
+    saving_pct_min: null
+    saving_pct_max: null
+    saving_source: "TODO"
+    check: "Page 16 also repeats some paint-page bullets (waterproof membrane, easily applicable) that look copy-pasted. Ignore those."
+    source: {doc: ndma_handbook, printed_page: 16, pdf_page: 21}
+
+  - id: mud_phuska
+    name_en: "Mud Phuska"
+    name_hi: "मड फुस्का (मिट्टी-भूसा-गोबर की परत)"
+    zones: [HD, CM]
+    skill: expert
+    effectiveness_label: "Medium to High"
+    life_months_min: 240
+    life_months_max: 360
+    cost_raw: "Rs 150-200/sqft"
+    cost_per_sqft_min: 150
+    cost_per_sqft_max: 200
+    pros: ["Provides thermal insulation", "Recyclable", "Energy efficient", "Less expensive to install"]
+    cons: ["Heavy, structural evaluation is necessary", "Ceramic (brick) tiles are fragile"]
+    weight_warning: true
+    saving_pct_min: null
+    saving_pct_max: null
+    saving_source: "TODO"
+    note: "Puddle clay mixed with bhusa (chopped straw) and cow dung; used over RCC roofing."
+    source: {doc: ndma_handbook, printed_page: 17, pdf_page: 22}
+
+  - id: xps_sheets
+    name_en: "Extruded Polystyrene (XPS) Sheets"
+    name_hi: "XPS (पॉलिस्टीरीन) शीट"
+    zones: [HD, WH, CM]
+    skill: expert
+    effectiveness_label: "Medium"
+    life_months_min: 240
+    life_months_max: 360
+    cost_raw: "< Rs 150-200/sqft"
+    cost_per_sqft_min: null
+    cost_per_sqft_max: 200
+    pros: ["Provides thermal insulation", "Recyclable", "Light weight"]
+    cons: ["Comparatively expensive to hard materials", "Cannot take much load (soft inner core)"]
+    weight_warning: false
+    saving_pct_min: null
+    saving_pct_max: null
+    saving_source: "TODO"
+    check: "Cost is printed as '< Rs 150-200/sqft', which is ambiguous. Treated as up to 200; confirm."
+    source: {doc: ndma_handbook, printed_page: 18, pdf_page: 23}
+
+  - id: lime_concrete
+    name_en: "Lime Concrete"
+    name_hi: "चूना कंक्रीट"
+    zones: [HD, CM]
+    skill: expert
+    effectiveness_label: "Good"
+    life_months_min: 360
+    life_months_max: 600
+    cost_raw: "Rs 150-200/sqft"
+    cost_per_sqft_min: 150
+    cost_per_sqft_max: 200
+    pros: ["Provides thermal insulation", "Less expensive to install", "Highly durable to weather conditions"]
+    cons: ["Heavy, structural evaluation is necessary"]
+    weight_warning: true
+    saving_pct_min: null
+    saving_pct_max: null
+    saving_source: "TODO"
+    note: "Traditional brick jelly-lime concrete (lime-surkhi mortar with broken brick). Cure 4-5 days."
+    source: {doc: ndma_handbook, printed_page: 19, pdf_page: 24}
+
+  - id: broken_china_mosaic
+    name_en: "Broken China Mosaic"
+    name_hi: "टूटी चीनी मोज़ेक (चाइना मोज़ेक)"
+    zones: [HD, CM]
+    skill: expert
+    effectiveness_label: "Medium"
+    life_months_min: 240
+    life_months_max: 360
+    cost_raw: "< Rs 150-200/sqft"
+    cost_per_sqft_min: null
+    cost_per_sqft_max: 200
+    pros: ["Good reflective properties", "Weather resistant", "Less expensive to install", "Provides thermal insulation"]
+    cons: ["Heavy, structural evaluation is necessary for concrete tiles", "Clay tiles are fragile"]
+    weight_warning: true
+    saving_pct_min: null
+    saving_pct_max: null
+    saving_source: "TODO"
+    check: "Cost is printed as '< Rs 150-200/sqft', which is ambiguous. Treated as up to 200; confirm."
+    source: {doc: ndma_handbook, printed_page: 20, pdf_page: 25}
+
+  - id: thermocrete
+    name_en: "Thermocrete Insulation"
+    name_hi: "थर्मोक्रीट इंसुलेशन"
+    zones: [HD, WH, CM]
+    skill: expert
+    effectiveness_label: "Good"
+    life_months_min: 360
+    life_months_max: 600
+    cost_raw: "Rs 150-200/sqft"
+    cost_per_sqft_min: 150
+    cost_per_sqft_max: 200
+    pros: ["Recyclable", "Provides thermal insulation", "Low maintenance", "Highly durable to weather conditions"]
+    cons: ["Heavy, structural evaluation is necessary", "Ceramic tiles are fragile"]
+    weight_warning: true
+    saving_pct_min: null
+    saving_pct_max: null
+    saving_source: "TODO"
+    source: {doc: ndma_handbook, printed_page: 21, pdf_page: 26}
+
+  - id: cellulose_fibre
+    name_en: "Cellulose Fibre"
+    name_hi: "सेल्युलोज़ फाइबर"
+    zones: [HD, CM]
+    skill: expert
+    effectiveness_label: "Low to Medium"
+    life_months_min: 240
+    life_months_max: 360
+    cost_raw: "Rs 150-200/sqft"
+    cost_per_sqft_min: 150
+    cost_per_sqft_max: 200
+    pros: ["Provides thermal insulation", "Low maintenance"]
+    cons: ["Heavy, structural evaluation is necessary"]
+    weight_warning: true
+    saving_pct_min: null
+    saving_pct_max: null
+    saving_source: "TODO"
+    source: {doc: ndma_handbook, printed_page: 22, pdf_page: 27}
