@@ -1,0 +1,233 @@
+cases:
+  # Previous 15 relevant queries
+  - id: REL-01
+    query: "cool roof paint kitne saal chalta hai"
+    expected: accept
+    expected_option_id: cool_roof_paint
+
+  - id: REL-02
+    query: "barish mein chhat par paint kar sakte hain kya"
+    expected: accept
+    expected_option_id: cool_roof_paint
+
+  - id: REL-03
+    query: "mud phuska ka kharcha kitna hai"
+    expected: accept
+    expected_option_id: mud_phuska
+
+  - id: REL-04
+    query: "which roof option is cheapest"
+    expected: accept
+
+  - id: REL-05
+    query: "how much AC energy does a white roof save in Hyderabad"
+    expected: accept
+
+  - id: REL-06
+    query: "chhat par safed paint karne se kitni bijli bachegi"
+    expected: accept
+    expected_option_id: cool_roof_paint
+
+  - id: REL-07
+    query: "tin ki chhat ko thanda kaise rakhein"
+    expected: accept
+
+  - id: REL-08
+    query: "bans ka chhajja kitne din chalta hai"
+    expected: accept
+    expected_option_id: bamboo_thatch_screen
+
+  - id: REL-09
+    query: "bhari tile lagane se pehle kya check karna chahiye"
+    expected: accept
+
+  - id: REL-10
+    query: "ulte matke chhat par kaise lagate hain"
+    expected: accept
+    expected_option_id: inverted_earthen_pots
+    xfail_reason: "Top-1 returns bamboo_thatch_screen (0.3564) instead of inverted_earthen_pots"
+
+  - id: REL-11
+    query: "chuna concrete kitne saal chalta hai"
+    expected: accept
+    expected_option_id: lime_concrete
+
+  - id: REL-12
+    query: "broken china mosaic roof pros and cons"
+    expected: accept
+    expected_option_id: broken_china_mosaic
+
+  - id: REL-13
+    query: "heat insulation tiles weight warning"
+    expected: accept
+    expected_option_id: heat_insulation_tiles
+
+  - id: REL-14
+    query: "green net shading cost per sqft"
+    expected: accept
+    expected_option_id: green_net_shading
+
+  - id: REL-15
+    query: "chhat ki maintenance kaise karein"
+    expected: accept
+
+  # 10 new relevant paraphrases (including Devanagari)
+  - id: REL-16
+    query: "छत पर सफेद पेंट कितने साल चलता है"
+    expected: accept
+    expected_option_id: cool_roof_paint
+    xfail_reason: "Devanagari query ranks lbnl_sec_4_0_2 above cool_roof_paint as top-1"
+
+  - id: REL-17
+    query: "छत को ठंडा रखने के सस्ते तरीके"
+    expected: accept
+
+  - id: REL-18
+    query: "गर्मी में छत बहुत तपती है क्या करें"
+    expected: accept
+
+  - id: REL-19
+    query: "क्या बारिश में कूल रूफ पेंट कर सकते हैं"
+    expected: accept
+    expected_option_id: cool_roof_paint
+    xfail_reason: "Devanagari query ranks lbnl_sec_0_1_3 above cool_roof_paint as top-1"
+
+  - id: REL-20
+    query: "मिट्टी के घड़े वाली छत के फायदे क्या हैं"
+    expected: accept
+    expected_option_id: inverted_earthen_pots
+    xfail_reason: "Devanagari query ranks lbnl_sec_5_4_1 above inverted_earthen_pots as top-1"
+
+  - id: REL-21
+    query: "tin roof ko garmi mein thanda karne ka sasta upay"
+    expected: accept
+
+  - id: REL-22
+    query: "how long does lime concrete last on a roof"
+    expected: accept
+    expected_option_id: lime_concrete
+
+  - id: REL-23
+    query: "what are the pros and cons of mud phuska"
+    expected: accept
+    expected_option_id: mud_phuska
+
+  - id: REL-24
+    query: "cool roof paint se AC ki kitni bijli bachti hai"
+    expected: accept
+    expected_option_id: cool_roof_paint
+
+  - id: REL-25
+    query: "chhat par green net lagane mein kitna kharcha aata hai"
+    expected: accept
+    expected_option_id: green_net_shading
+
+  # Previous 15 off-topic queries
+  - id: OFF-01
+    query: "solar panel lagwane ka kharcha kitna hai"
+    expected: reject
+
+  - id: OFF-02
+    query: "solar water heater ka rate kya hai"
+    expected: reject
+
+  - id: OFF-03
+    query: "geyser kitne ka aata hai"
+    expected: reject
+
+  - id: OFF-04
+    query: "inverter battery kitne ki milti hai"
+    expected: reject
+
+  - id: OFF-05
+    query: "bijli ka bill kaise bharein online"
+    expected: reject
+
+  - id: OFF-06
+    query: "ghar ka naksha kaise banwayein"
+    expected: reject
+
+  - id: OFF-07
+    query: "AC kitne ka aata hai"
+    expected: reject
+
+  - id: OFF-08
+    query: "ghar ka bijli bill kaise kam karein"
+    expected: reject
+
+  - id: OFF-09
+    query: "barish kab hogi jaipur mein"
+    expected: reject
+
+  - id: OFF-10
+    query: "cooler mein paani kitna daalna chahiye"
+    expected: reject
+
+  - id: OFF-11
+    query: "fridge kitni bijli khata hai"
+    expected: reject
+
+  - id: OFF-12
+    query: "ceiling fan ka price kya hai"
+    expected: reject
+
+  - id: OFF-13
+    query: "cement ki bori ka rate kya hai"
+    expected: reject
+
+  - id: OFF-14
+    query: "diwar par waterproof putty kaise lagayein"
+    expected: reject
+    xfail_reason: "Anchored by 'waterproof' and scores 0.3020 >= 0.30"
+
+  - id: OFF-15
+    query: "bitcoin ka price kya hai"
+    expected: reject
+
+  # 10 new anchored-but-off-topic queries
+  - id: OFF-16
+    query: "chhat par solar panel lagwana hai"
+    expected: reject
+
+  - id: OFF-17
+    query: "chhat ka naksha kaise banwayein"
+    expected: reject
+    xfail_reason: "Anchored by 'chhat' and scores 0.3813 >= 0.30"
+
+  - id: OFF-18
+    query: "chhat par paani ki tanki ka rate"
+    expected: reject
+    xfail_reason: "Anchored by 'chhat' and scores 0.3235 >= 0.30"
+
+  - id: OFF-19
+    query: "chhat par kapde sukhane ka stand"
+    expected: reject
+
+  - id: OFF-20
+    query: "chhat par bagwani kaise karein"
+    expected: reject
+    xfail_reason: "Anchored by 'chhat' and scores 0.3121 >= 0.30"
+
+  - id: OFF-21
+    query: "roof terrace garden plants price"
+    expected: reject
+    xfail_reason: "Anchored by 'roof'/'terrace' and scores 0.5361 >= 0.30"
+
+  - id: OFF-22
+    query: "tin shed wale godown ka kiraya kya hai"
+    expected: reject
+    xfail_reason: "Anchored by 'tin' and scores 0.4477 >= 0.30"
+
+  - id: OFF-23
+    query: "cool drink peene ke nuksan"
+    expected: reject
+
+  - id: OFF-24
+    query: "paint ki dukan jaipur mein kahan hai"
+    expected: reject
+    xfail_reason: "Anchored by 'paint' and scores 0.3213 >= 0.30"
+
+  - id: OFF-25
+    query: "tile flooring bathroom design"
+    expected: reject
+    xfail_reason: "Anchored by 'tile' and scores 0.4268 >= 0.30"

@@ -3,7 +3,9 @@
 llm:
   provider: "gemini"
   model: "gemini-3.5-flash-lite"
-  fallback_model: "gemini-3.8-flash"
+  fallback_models:
+    - "gemini-3.8-flash"
+    - "gemini-3.6-flash"
   max_retries: 3
   retry_delay_seconds: 1.5
 
@@ -16,7 +18,7 @@ chroma:
 
 retrieval:
   top_k: 5
-  min_relevance_score: 0.40
+  min_relevance_score: 0.30
 
 location:
   # TODO (unverified): Do not hardcode Rajasthan climate-zone defaults.

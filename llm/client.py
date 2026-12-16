@@ -29,7 +29,7 @@ _SETTINGS_PATH = _BASE_DIR / "config" / "settings.yaml"
 _ENV_PATH = _BASE_DIR / ".env"
 
 _NO_INFO_HI = "इस बारे में मेरे पास जानकारी नहीं है"
-_BUSY_MSG_HI = "अभी सर्वर व्यस्त है, कृपया थोड़ी देर बाद कोशिश करें"
+_AI_UNAVAILABLE_BANNER = "AI की व्याख्या अभी उपलब्ध नहीं है"
 _DEVANAGARI_TO_ASCII = str.maketrans("०१२३४५६७८९", "0123456789")
 
 _logger = logging.getLogger(__name__)
@@ -50,7 +50,6 @@ def _sanitize_error(exc: Exception, api_key: str | None) -> str:
     msg = str(exc)
     if api_key:
         msg = msg.replace(api_key, "[REDACTED]")
-    # Also mask common Google API key prefix patterns if ever echoed
     msg = re.sub(r"AIza[0-9A-Za-z\-_]{10,}", "[REDACTED]", msg)
     return msg
 
@@ -76,7 +75,9 @@ def _call_gemini_with_retry(
     settings = _load_settings()
     llm_cfg = settings.get("llm", {})
     primary_model = llm_cfg["model"]
-    fallback_model = llm_cfg.get("fallback_model")
+    fallback_models: list[str] = list(llm_cfg.get("fallback_models") or [])
+    if not fallback_models and llm_cfg.get("fallback_model"):
+        fallback_models = [llm_cfg["fallback_model"]]
     max_retries = int(llm_cfg.get("max_retries", 3))
     base_delay = float(llm_cfg.get("retry_delay_seconds", 1.5))
 
@@ -113,10 +114,10 @@ def _call_gemini_with_retry(
             if attempt < max_retries - 1:
                 time.sleep(base_delay * (2**attempt))
 
-    if fallback_model:
+    for fb_model in fallback_models:
         try:
             resp = client.models.generate_content(
-                model=fallback_model,
+                model=fb_model,
                 contents=contents,
                 config=gen_config,
             )
@@ -124,7 +125,7 @@ def _call_gemini_with_retry(
         except Exception as exc:
             _logger.warning(
                 "Gemini fallback call failed (%s): %s",
-                fallback_model,
+                fb_model,
                 _sanitize_error(exc, api_key),
             )
 
@@ -183,7 +184,7 @@ def describe_roof_photo(image_bytes: bytes, mime_type: str) -> dict[str, Any]:
         response_mime_type="application/json",
     )
     if raw_text is None:
-        return {"error": _BUSY_MSG_HI}
+        return {"error": _AI_UNAVAILABLE_BANNER}
 
     try:
         cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.IGNORECASE)
@@ -206,12 +207,35 @@ def describe_roof_photo(image_bytes: bytes, mime_type: str) -> dict[str, Any]:
     }
 
 
+def _resolve_option_source_file(
+    opt: dict[str, Any],
+    calc_results: dict[str, Any],
+    chunk_by_opt_id: dict[str, dict[str, Any]],
+) -> str:
+    """Resolve source_file from retrieved chunk metadata first, then calc source_docs."""
+    oid = opt.get("id")
+    if oid and oid in chunk_by_opt_id and chunk_by_opt_id[oid].get("source_file"):
+        return str(chunk_by_opt_id[oid]["source_file"])
+
+    src = opt.get("source") or {}
+    doc_key = src.get("doc")
+    source_docs = calc_results.get("source_docs") or {}
+    if doc_key and doc_key in source_docs and source_docs[doc_key].get("file"):
+        return Path(source_docs[doc_key]["file"]).name
+    return str(doc_key or "unknown")
+
+
 def _collect_allowed_numbers(
     user_inputs: dict[str, Any],
     calc_results: dict[str, Any],
     retrieved_chunks: list[dict[str, Any]],
+    response_text: str = "",
 ) -> set[float]:
-    """Collect every numeric literal present in calc_results, user_inputs, and chunk page citations."""
+    """Collect allowed numeric literals from user_inputs, calc numbers, and cited chunk pages.
+
+    Excludes numbers that appear only inside saving_caveats, saving_source, or raw study text.
+    Citation page numbers are allowed only for retrieved chunks whose option is mentioned in response_text.
+    """
     allowed: set[float] = set()
 
     def _walk(obj: Any) -> None:
@@ -221,8 +245,7 @@ def _collect_allowed_numbers(
             allowed.add(float(obj))
             return
         if isinstance(obj, str):
-            norm = obj.translate(_DEVANAGARI_TO_ASCII)
-            # Strip known non-quantity document filenames like 1026804.pdf
+            norm = obj.translate(_DEVANAGARI_TO_ASCII).replace("₹", "")
             norm = norm.replace("1026804.pdf", " ")
             for m in re.findall(r"\d+(?:,\d+)*(?:\.\d+)?", norm):
                 allowed.add(float(m.replace(",", "")))
@@ -235,24 +258,78 @@ def _collect_allowed_numbers(
                 _walk(item)
 
     _walk(user_inputs)
-    _walk(calc_results)
+
+    calc_numeric_fields = (
+        "total_cost_min",
+        "total_cost_max",
+        "cost_display",
+        "lifespan",
+        "lifespan_min_years",
+        "lifespan_max_years",
+        "annual_saving_kwh_min",
+        "annual_saving_kwh_max",
+        "annual_saving_rs_min",
+        "annual_saving_rs_max",
+        "annual_saving_rs",
+        "payback_years",
+        "payback_upper_bound_years",
+        "payback_upper_bound_label",
+        "break_even_cost_per_sqft_min",
+        "break_even_cost_per_sqft_max",
+        "break_even_label",
+        "break_even_note_hi",
+    )
+
+    opt_aliases: dict[str, set[str]] = {}
+    for opt in calc_results.get("options", []):
+        for field in calc_numeric_fields:
+            _walk(opt.get(field))
+        oid = opt.get("id")
+        if oid:
+            names: set[str] = {str(oid).lower()}
+            for key in ("name_en", "name_hi"):
+                raw_name = str(opt.get(key) or "").strip().lower()
+                if raw_name:
+                    names.add(raw_name)
+                    # Also match base name before parenthetical details
+                    base_name = raw_name.split("(")[0].strip()
+                    if base_name:
+                        names.add(base_name)
+            opt_aliases[oid] = names
+
+    resp_low = response_text.lower()
     for chunk in retrieved_chunks:
-        for key in ("printed_page", "pdf_page"):
-            _walk(chunk.get(key))
+        oid = chunk.get("option_id")
+        if not oid:
+            continue
+        aliases = set(opt_aliases.get(oid, {str(oid).lower()}))
+        if chunk.get("option_name"):
+            aliases.add(str(chunk["option_name"]).strip().lower())
+        if any(alias and alias in resp_low for alias in aliases):
+            _walk(chunk.get("printed_page"))
+
     return allowed
 
 
+def _is_number_allowed(val: float, allowed_numbers: set[float]) -> bool:
+    for ok in allowed_numbers:
+        if abs(val - ok) < 1e-6:
+            return True
+        if val.is_integer() and int(val) == round(ok):
+            return True
+    return False
+
+
 def _find_unallowed_numbers(text: str, allowed_numbers: set[float]) -> list[str]:
-    """Extract numeric tokens (including Devanagari digits) and report any outside allowed_numbers."""
-    norm = text.translate(_DEVANAGARI_TO_ASCII)
-    # Ignore citation filenames like 1026804.pdf and line-leading list markers like "1. "
+    """Extract numeric tokens (stripping ₹, commas, Devanagari digits) and report unallowed ones."""
+    norm = text.translate(_DEVANAGARI_TO_ASCII).replace("₹", "")
     norm = norm.replace("1026804.pdf", " ")
     norm = re.sub(r"(?m)^\s*\d+[.)]\s+", "", norm)
 
     bad: list[str] = []
     for token in re.findall(r"\d+(?:,\d+)*(?:\.\d+)?", norm):
         val = float(token.replace(",", ""))
-        if not any(abs(val - ok) < 1e-6 for ok in allowed_numbers):
+        if not _is_number_allowed(val, allowed_numbers):
             bad.append(token)
     return bad
 
@@ -260,30 +337,44 @@ def _find_unallowed_numbers(text: str, allowed_numbers: set[float]) -> list[str]
 def _build_template_summary(
     user_inputs: dict[str, Any],
     calc_results: dict[str, Any],
+    retrieved_chunks: list[dict[str, Any]] | None = None,
 ) -> str:
     """Deterministic Hindi fallback summary built purely from calc_results (zero LLM text)."""
+    chunk_by_opt_id = {
+        ch["option_id"]: ch for ch in (retrieved_chunks or []) if ch.get("option_id")
+    }
     options = calc_results.get("options", [])
     preferred = [o for o in options if o.get("budget_status") in {"fits", "may fit"}][:5]
-    if not preferred:
-        preferred = options[:3]
 
     lines = [
         f"आपकी {user_inputs.get('roof_area_sqft', '')} वर्ग फुट छत और Rs {user_inputs.get('budget_rs', '')} बजट के आधार पर मुख्य विकल्प:"
     ]
+    if not preferred:
+        lines.append("दिए गए बजट और छत सुरक्षा जांच के अनुसार अभी कोई उपयुक्त विकल्प नहीं मिला।")
     for opt in preferred:
         src = opt.get("source") or {}
-        src_file = src.get("doc", "Cool-Roof-Handbook.pdf")
-        if src_file == "ndma_handbook":
-            src_file = "Cool-Roof-Handbook.pdf"
+        src_file = _resolve_option_source_file(opt, calc_results, chunk_by_opt_id)
         printed_page = src.get("printed_page", "")
+        status = opt.get("budget_status")
+        status_note = (
+            "बजट में फिट (fits)"
+            if status == "fits"
+            else f"बजट में आ सकता है — वास्तविक कोटेशन पर निर्भर ({opt.get('budget_note') or opt.get('cost_display')})"
+        )
         saving = opt.get("annual_saving_rs")
         if isinstance(saving, dict):
             saving_text = f"सालाना बचत (अनुमान): Rs {saving.get('min')} - Rs {saving.get('max')}"
+            if opt.get("payback_upper_bound_label"):
+                saving_text += f", पेबैक: {opt.get('payback_upper_bound_label')}"
+            if opt.get("break_even_note_hi"):
+                saving_text += f", {opt.get('break_even_note_hi')}"
+        elif isinstance(saving, str) and "fan/cooler" in saving.lower():
+            saving_text = saving
         else:
             saving_text = "बचत का डेटा उपलब्ध नहीं है (saving data not available)"
         lines.append(
             f"- {opt.get('name_hi') or opt.get('name_en')}: "
-            f"खर्च {opt.get('cost_display')}, अवधि {opt.get('lifespan')}, {saving_text} "
+            f"खर्च {opt.get('cost_display')} ({status_note}), अवधि {opt.get('lifespan')}, {saving_text} "
             f"(स्रोत: {src_file}, पृष्ठ {printed_page})"
         )
     lines.append("नोट: छत के प्रकार और शहर की जलवायु की जांच अभी सत्यापित नहीं है।")
@@ -295,8 +386,11 @@ def _format_prompt_payload(
     calc_results: dict[str, Any],
     retrieved_chunks: list[dict[str, Any]],
 ) -> str:
+    chunk_by_opt_id = {ch["option_id"]: ch for ch in retrieved_chunks if ch.get("option_id")}
     compact_options = []
     for opt in calc_results.get("options", []):
+        if opt.get("budget_status") not in {"fits", "may fit"}:
+            continue
         src = opt.get("source") or {}
         compact_options.append(
             {
@@ -305,34 +399,38 @@ def _format_prompt_payload(
                 "name_en": opt.get("name_en"),
                 "cost_display": opt.get("cost_display"),
                 "budget_status": opt.get("budget_status"),
+                "budget_note": opt.get("budget_note"),
                 "lifespan": opt.get("lifespan"),
                 "needs_structural_check": opt.get("needs_structural_check"),
                 "season_limit": opt.get("season_limit"),
                 "annual_saving_rs": opt.get("annual_saving_rs"),
                 "payback_years": opt.get("payback_years"),
-                "saving_caveats": opt.get("saving_caveats"),
-                "saving_source": opt.get("saving_source"),
-                "source_file": "Cool-Roof-Handbook.pdf",
+                "payback_upper_bound_label": opt.get("payback_upper_bound_label"),
+                "payback_upper_bound_note": opt.get("payback_upper_bound_note"),
+                "break_even_cost_per_sqft_min": opt.get("break_even_cost_per_sqft_min"),
+                "break_even_cost_per_sqft_max": opt.get("break_even_cost_per_sqft_max"),
+                "break_even_label": opt.get("break_even_label"),
+                "break_even_note_hi": opt.get("break_even_note_hi"),
+                "source_file": _resolve_option_source_file(opt, calc_results, chunk_by_opt_id),
                 "printed_page": src.get("printed_page"),
             }
         )
 
-    qualitative_chunks = []
-    for ch in retrieved_chunks:
-        qualitative_chunks.append(
-            {
-                "source_file": ch.get("source_file"),
-                "printed_page": ch.get("printed_page"),
-                "option_id": ch.get("option_id"),
-                "section": ch.get("section"),
-                "text": ch.get("text"),
-            }
-        )
+    qualitative_chunks = [
+        {
+            "source_file": ch.get("source_file"),
+            "printed_page": ch.get("printed_page"),
+            "option_id": ch.get("option_id"),
+            "section": ch.get("section"),
+            "text": ch.get("text"),
+        }
+        for ch in retrieved_chunks
+    ]
 
     payload = {
         "user_inputs": user_inputs,
         "compatibility_note": calc_results.get("compatibility_note"),
-        "options_from_calculator": compact_options,
+        "suitable_options_from_calculator": compact_options,
         "retrieved_chunks_for_qualitative_context_only": qualitative_chunks,
     }
     return json.dumps(payload, ensure_ascii=False, indent=2)
@@ -352,44 +450,52 @@ def explain_recommendations(
         "आप 'छत ठंडी' सलाहकार हैं जो राजस्थान के मकान मालिकों को सरल हिंदी (देवनागरी) में सलाह देते हैं।\n"
         "कड़े नियम:\n"
         "1. सरल और छोटे वाक्यों में लिखें। बुलेट पॉइंट्स के लिए '-' का उपयोग करें (1., 2. जैसे नंबर न लिखें)।\n"
-        "2. केवल वही संख्याएं लिखें जो user_inputs या options_from_calculator में दी गई हैं "
+        "2. केवल वही संख्याएं लिखें जो user_inputs या suitable_options_from_calculator में दी गई हैं "
         "(खर्च, अवधि, बचत, पेबैक, पृष्ठ संख्या)। retrieved_chunks के टेक्स्ट से कोई भी संख्या (जैसे GWh, %, तापमान, क्षेत्रफल) बिल्कुल न लें।\n"
         "3. retrieved_chunks का उपयोग केवल गुणात्मक जानकारी (कैसे काम करता है, फायदे, नुकसान, लगाने का तरीका) के लिए करें। लंबे उद्धरण न दें।\n"
-        "4. हर विकल्प के साथ उसका स्रोत इस रूप में लिखें: (स्रोत: <file>, पृष्ठ <printed_page>)।\n"
-        "5. जहां बचत के आंकड़े हैं वहां उसे 'अनुमान' कहें और options_from_calculator में दी गई अध्ययन की सीमाएं (caveats) दोहराएं। "
-        "जहां 'saving data not available' है, वहां साफ लिखें कि बचत का डेटा उपलब्ध नहीं है और कोई संख्या न जोड़ें।\n"
-        "6. अपनी तरफ से कोई नया विकल्प, कीमत, अवधि या सलाह न जोड़ें।"
+        "4. हर विकल्प के साथ उसका स्रोत इस रूप में लिखें: (स्रोत: <source_file>, पृष्ठ <printed_page>)।\n"
+        "5. बजट नियम: किसी विकल्प को 'बजट में फिट' (fits the budget) तभी कहें जब budget_status == 'fits' हो। "
+        "यदि budget_status == 'may fit' है, तो साफ लिखें कि खर्च वास्तविक कोटेशन पर निर्भर करेगा और अधिकतम सीमा (upper limit) बताएं। "
+        "जो विकल्प suitable_options_from_calculator में नहीं हैं (जैसे over_budget या not_recommended_without_structural_check), उन्हें बिल्कुल सुझाएं नहीं।\n"
+        "6. जहां बचत के आंकड़े हैं वहां उसे 'अनुमान' कहें और payback_upper_bound_label / payback_upper_bound_note व break_even_note_hi लिखें। "
+        "अध्ययन के प्रतिशत या caveat टेक्स्ट (Do not restate study percentages or caveat text) बिल्कुल न लिखें; ऐप उन्हें अलग से दिखाता है। "
+        "जहां 'saving data not available' या 'saving not estimated for fan/cooler homes' है, वहां साफ लिखें कि बचत का अनुमान उपलब्ध नहीं है और कोई संख्या न जोड़ें।\n"
+        "7. अपनी तरफ से कोई नया विकल्प, कीमत, अवधि या सलाह न जोड़ें।"
     )
 
     payload_json = _format_prompt_payload(user_inputs, calc_results, retrieved_chunks)
-    allowed_numbers = _collect_allowed_numbers(user_inputs, calc_results, retrieved_chunks)
 
     first_answer = _call_gemini_with_retry(
         contents=payload_json,
         system_instruction=system_prompt,
     )
     if first_answer is None:
-        return _BUSY_MSG_HI
+        return f"{_AI_UNAVAILABLE_BANNER}\n\n{_build_template_summary(user_inputs, calc_results, retrieved_chunks)}"
 
-    bad_nums = _find_unallowed_numbers(first_answer, allowed_numbers)
+    allowed_first = _collect_allowed_numbers(
+        user_inputs, calc_results, retrieved_chunks, response_text=first_answer
+    )
+    bad_nums = _find_unallowed_numbers(first_answer, allowed_first)
     if not bad_nums:
         return first_answer
 
-    # Retry once with a stricter instruction listing the disallowed numbers
     stricter_prompt = (
         f"{payload_json}\n\n"
         f"चेतावनी: आपके पिछले उत्तर में ये अमान्य संख्याएं थीं जो कैलकुलेटर में नहीं हैं: {bad_nums}। "
-        "कृपया दोबारा लिखें और इन संख्याओं का उपयोग बिल्कुल न करें। केवल options_from_calculator की संख्याएं ही लिखें।"
+        "कृपया दोबारा लिखें और इन संख्याओं का उपयोग बिल्कुल न करें। केवल suitable_options_from_calculator की संख्याएं ही लिखें।"
     )
     second_answer = _call_gemini_with_retry(
         contents=stricter_prompt,
         system_instruction=system_prompt,
     )
     if second_answer is None:
-        return _BUSY_MSG_HI
+        return f"{_AI_UNAVAILABLE_BANNER}\n\n{_build_template_summary(user_inputs, calc_results, retrieved_chunks)}"
 
-    bad_nums_retry = _find_unallowed_numbers(second_answer, allowed_numbers)
+    allowed_retry = _collect_allowed_numbers(
+        user_inputs, calc_results, retrieved_chunks, response_text=second_answer
+    )
+    bad_nums_retry = _find_unallowed_numbers(second_answer, allowed_retry)
     if not bad_nums_retry:
         return second_answer
 
-    return _build_template_summary(user_inputs, calc_results)
+    return _build_template_summary(user_inputs, calc_results, retrieved_chunks)

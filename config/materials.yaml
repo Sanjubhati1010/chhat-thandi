@@ -291,7 +291,7 @@ options:
     life_months_min: 240
     life_months_max: 360
     cost_raw: "< Rs 150-200/sqft"
-    cost_per_sqft_min: null
+    cost_per_sqft_min: 150
     cost_per_sqft_max: 200
     pros: ["Provides thermal insulation", "Recyclable", "Light weight"]
     cons: ["Comparatively expensive to hard materials", "Cannot take much load (soft inner core)"]
@@ -299,7 +299,7 @@ options:
     saving_pct_min: null
     saving_pct_max: null
     saving_source: "TODO"
-    check: "Cost is printed as '< Rs 150-200/sqft', which is ambiguous. Treated as up to 200; confirm."
+    check: "Handbook prints '< Rs 150-200/sqft'; treated here as the range 150-200. Verify."
     source: {doc: ndma_handbook, printed_page: 18, pdf_page: 23}
 
   - id: lime_concrete
@@ -331,7 +331,7 @@ options:
     life_months_min: 240
     life_months_max: 360
     cost_raw: "< Rs 150-200/sqft"
-    cost_per_sqft_min: null
+    cost_per_sqft_min: 150
     cost_per_sqft_max: 200
     pros: ["Good reflective properties", "Weather resistant", "Less expensive to install", "Provides thermal insulation"]
     cons: ["Heavy, structural evaluation is necessary for concrete tiles", "Clay tiles are fragile"]
@@ -339,7 +339,7 @@ options:
     saving_pct_min: null
     saving_pct_max: null
     saving_source: "TODO"
-    check: "Cost is printed as '< Rs 150-200/sqft', which is ambiguous. Treated as up to 200; confirm."
+    check: "Handbook prints '< Rs 150-200/sqft'; treated here as the range 150-200. Verify."
     source: {doc: ndma_handbook, printed_page: 20, pdf_page: 25}
 
   - id: thermocrete

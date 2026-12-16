@@ -149,9 +149,11 @@ def test_429_triggers_retry_then_fallback_then_friendly_message(monkeypatch):
         "gemini-3.5-flash-lite",
         "gemini-3.5-flash-lite",
         "gemini-3.8-flash",
+        "gemini-3.6-flash",
     ]
     assert sleeps == [1.5, 3.0]
-    assert res == "अभी सर्वर व्यस्त है, कृपया थोड़ी देर बाद कोशिश करें"
+    assert res.startswith("AI की व्याख्या अभी उपलब्ध नहीं है")
+    assert "स्रोत: Cool-Roof-Handbook.pdf" in res
 
 
 def test_photo_not_a_roof_and_large_image_resized(monkeypatch):
@@ -195,4 +197,151 @@ def test_api_key_never_appears_in_logs_or_output(monkeypatch, caplog):
 
     assert fake_key not in res
     assert fake_key not in caplog.text
-    assert res == "अभी सर्वर व्यस्त है, कृपया थोड़ी देर बाद कोशिश करें"
+    assert res.startswith("AI की व्याख्या अभी उपलब्ध नहीं है")
+
+
+def test_source_file_comes_from_chunk_metadata(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-secret-key-999")
+    captured_payloads: list[str] = []
+
+    class FakeModels:
+        def generate_content(self, *, model, contents, config=None):
+            captured_payloads.append(contents)
+            return SimpleNamespace(
+                text="- कूल रूफ पेंट: खर्च up to Rs 20000 (स्रोत: Custom-Handbook.pdf, पृष्ठ 10)।"
+            )
+
+    monkeypatch.setattr(llm_client.genai, "Client", lambda api_key: SimpleNamespace(models=FakeModels()))
+
+    chunks = [
+        {
+            "source_file": "Custom-Handbook.pdf",
+            "printed_page": "10",
+            "pdf_page": 15,
+            "option_id": "cool_roof_paint",
+            "text": "Cool roof coating details.",
+        }
+    ]
+    res = llm_client.explain_recommendations(
+        _sample_inputs(), _sample_calc(), chunks, no_relevant_result=False
+    )
+    assert '"source_file": "Custom-Handbook.pdf"' in captured_payloads[0]
+    assert "Custom-Handbook.pdf" in res
+
+
+def test_break_even_numbers_allowed_by_numeric_guard(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-secret-key-999")
+    case_a_inputs = {
+        "roof_area_sqft": 500.0,
+        "budget_rs": 30000.0,
+        "monthly_bill_rs": 3000.0,
+        "tariff_rs_per_kwh": 8.0,
+        "roof_is_dark": True,
+        "insulated": "no",
+        "cooling": "ac",
+        "roof_type": "RCC flat",
+    }
+    case_a_calc = calculate_options(**case_a_inputs)
+
+    class FakeModels:
+        def generate_content(self, *, model, contents, config=None):
+            return SimpleNamespace(
+                text="- कूल रूफ पेंट: अगर कारीगर का रेट ₹44.6 प्रति वर्ग फुट से कम है तो पैसा वसूल होने की संभावना है; ₹81.8 से ज्यादा हो तो कम है (अनुमान) (स्रोत: Cool-Roof-Handbook.pdf, पृष्ठ 10)।"
+            )
+
+    monkeypatch.setattr(llm_client.genai, "Client", lambda api_key: SimpleNamespace(models=FakeModels()))
+
+    res = llm_client.explain_recommendations(
+        case_a_inputs, case_a_calc, _sample_chunks(), no_relevant_result=False
+    )
+    assert "44.6" in res
+    assert "81.8" in res
+
+
+def test_numeric_guard_accepts_rounded_rupee_comma_and_devanagari(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-secret-key-999")
+    case_a_inputs = {
+        "roof_area_sqft": 500.0,
+        "budget_rs": 30000.0,
+        "monthly_bill_rs": 3000.0,
+        "tariff_rs_per_kwh": 8.0,
+        "roof_is_dark": True,
+        "insulated": "no",
+        "cooling": "ac",
+        "roof_type": "RCC flat",
+    }
+    case_a_calc = calculate_options(**case_a_inputs)
+
+    class FakeModels:
+        def generate_content(self, *, model, contents, config=None):
+            # 7432.24 -> 7432, ₹7,432, and Devanagari ₹८,१७५ (8175.44 -> 8175)
+            return SimpleNamespace(
+                text="- कूल रूफ पेंट: खर्च अधिकतम ₹50,000, सालाना बचत ₹7,432 से ₹८,१७५ (7432 रुपये) (स्रोत: Cool-Roof-Handbook.pdf, पृष्ठ 10)।"
+            )
+
+    monkeypatch.setattr(llm_client.genai, "Client", lambda api_key: SimpleNamespace(models=FakeModels()))
+
+    res = llm_client.explain_recommendations(
+        case_a_inputs, case_a_calc, _sample_chunks(), no_relevant_result=False
+    )
+    assert "₹7,432" in res
+    assert "₹८,१७५" in res
+
+
+def test_numeric_guard_rejects_invented_and_caveat_only_numbers(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-secret-key-999")
+    # 19 comes only from saving_caveats ("10-19%"), 25 is invented, १९ is Devanagari 19
+    bad_answers = iter(
+        [
+            "- कूल रूफ पेंट से 19% या 25% बिजली बचत होगी (स्रोत: Cool-Roof-Handbook.pdf, पृष्ठ 10)।",
+            "- कूल रूफ पेंट से १९% बिजली बचत होगी (स्रोत: Cool-Roof-Handbook.pdf, पृष्ठ 10)।",
+        ]
+    )
+
+    class FakeModels:
+        def generate_content(self, *, model, contents, config=None):
+            return SimpleNamespace(text=next(bad_answers))
+
+    monkeypatch.setattr(llm_client.genai, "Client", lambda api_key: SimpleNamespace(models=FakeModels()))
+
+    res = llm_client.explain_recommendations(
+        _sample_inputs(), _sample_calc(), _sample_chunks(), no_relevant_result=False
+    )
+    # Both LLM attempts must be rejected, falling back to deterministic template summary
+    assert "19%" not in res
+    assert "25%" not in res
+    assert "१९%" not in res
+    assert "स्रोत: Cool-Roof-Handbook.pdf" in res
+
+
+def test_numeric_guard_rejects_unmentioned_option_page_number(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-secret-key-999")
+    chunks = _sample_chunks() + [
+        {
+            "source_file": "Cool-Roof-Handbook.pdf",
+            "printed_page": "17",
+            "pdf_page": 22,
+            "option_id": "mud_phuska",
+            "option_name": "Mud Phuska",
+            "text": "Mud phuska details.",
+        }
+    ]
+    # Only Cool Roof Paint is mentioned, yet LLM cites पृष्ठ 17 (Mud Phuska's page)
+    bad_answers = iter(
+        [
+            "- कूल रूफ पेंट: खर्च up to Rs 20000 (स्रोत: Cool-Roof-Handbook.pdf, पृष्ठ 17)।",
+            "- कूल रूफ पेंट: खर्च up to Rs 20000 (स्रोत: Cool-Roof-Handbook.pdf, पृष्ठ 17)।",
+        ]
+    )
+
+    class FakeModels:
+        def generate_content(self, *, model, contents, config=None):
+            return SimpleNamespace(text=next(bad_answers))
+
+    monkeypatch.setattr(llm_client.genai, "Client", lambda api_key: SimpleNamespace(models=FakeModels()))
+
+    res = llm_client.explain_recommendations(
+        _sample_inputs(), _sample_calc(), chunks, no_relevant_result=False
+    )
+    assert "पृष्ठ 17" not in res
+    assert "पृष्ठ 10" in res

@@ -18,10 +18,10 @@ from sentence_transformers import SentenceTransformer
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SETTINGS_PATH = BASE_DIR / "config" / "settings.yaml"
+MATERIALS_PATH = BASE_DIR / "config" / "materials.yaml"
 NO_INFO_HI = "इस बारे में मेरे पास जानकारी नहीं है"
 
-# Queries about adjacent off-topic subjects (e.g. solar panels, weather forecasts,
-# appliance purchase/maintenance) that can share surface tokens like "solar" or "rain".
+# Existing off-topic regexes (applied regardless of anchor presence)
 _OUT_OF_SCOPE_PATTERNS = (
     r"\bsolar\s+panel\b",
     r"\bsolar\s+pv\b",
@@ -32,29 +32,165 @@ _OUT_OF_SCOPE_PATTERNS = (
     r"\brecipe\b",
 )
 
-_ROOF_ANCHOR_TERMS = (
-    "roof",
+# Domain words in English, Hinglish, and Devanagari (non-numeric, non-cost)
+_DOMAIN_ANCHOR_WORDS = {
     "chhat",
     "छत",
+    "roof",
+    "roofs",
+    "roofing",
+    "terrace",
     "paint",
+    "paints",
+    "पेंट",
+    "safed",
+    "सफेद",
+    "सफ़ेद",
+    "white",
     "coating",
-    "thatch",
-    "bans",
-    "bamboo",
-    "mud phuska",
+    "coatings",
+    "thanda",
+    "thandi",
+    "ठंडा",
+    "ठंडी",
+    "ठंडक",
+    "garmi",
+    "गर्मी",
+    "cool",
+    "cooling",
+    "कूल",
+    "कूलिंग",
+    "heat",
+    "heatwave",
     "tile",
-    "mosaic",
-    "lime",
-    "earthen",
+    "tiles",
+    "टाइल",
+    "टाइल्स",
     "matka",
+    "matke",
+    "मटका",
+    "मटके",
     "ghade",
-    "cool roof",
-)
+    "घड़े",
+    "ghada",
+    "घड़ा",
+    "mud",
+    "mitti",
+    "मिट्टी",
+    "phuska",
+    "फुस्का",
+    "chuna",
+    "चूना",
+    "lime",
+    "bans",
+    "बांस",
+    "bamboo",
+    "thatch",
+    "foos",
+    "phoos",
+    "फूस",
+    "chhajja",
+    "छज्जा",
+    "net",
+    "नेट",
+    "jaali",
+    "जाली",
+    "mosaic",
+    "मोज़ेक",
+    "insulation",
+    "इंसुलेशन",
+    "insulated",
+    "waterproof",
+    "waterproofing",
+    "वाटरप्रूफ",
+    "gravel",
+    "बजरी",
+    "bitumen",
+    "बिटुमेन",
+    "membrane",
+    "मेम्ब्रेन",
+    "thermoplastic",
+    "थर्मोप्लास्टिक",
+    "xps",
+    "polystyrene",
+    "पॉलिस्टीरीन",
+    "thermocrete",
+    "थर्मोक्रीट",
+    "cellulose",
+    "सेल्युलोज़",
+    "mist",
+    "फुहार",
+    "terracotta",
+    "टेराकोटा",
+    "palm",
+    "ताड़",
+    "tin",
+    "टिन",
+    "rcc",
+    "concrete",
+    "कंक्रीट",
+    "sheet",
+    "शीट",
+    "shading",
+    "शेडिंग",
+    "shade",
+    "chhaya",
+    "छाया",
+    "tapti",
+    "तपती",
+    "tapati",
+}
+
+_NON_ANCHOR_STOPWORDS = {
+    "and",
+    "or",
+    "of",
+    "the",
+    "in",
+    "on",
+    "to",
+    "for",
+    "with",
+    "from",
+    "up",
+    "per",
+    "rs",
+    "sqft",
+    "ki",
+    "ka",
+    "ke",
+    "की",
+    "का",
+    "के",
+    "में",
+    "पर",
+    "से",
+    "और",
+    "या",
+    "हो",
+    "है",
+}
 
 
 def load_settings(path: Path = SETTINGS_PATH) -> dict[str, Any]:
     with path.open("r", encoding="utf-8") as f:
         return yaml.safe_load(f)
+
+
+@lru_cache(maxsize=1)
+def _get_anchor_words() -> tuple[str, ...]:
+    """Build anchor-word set from materials.yaml option names plus domain terms."""
+    words = set(_DOMAIN_ANCHOR_WORDS)
+    if MATERIALS_PATH.exists():
+        with MATERIALS_PATH.open("r", encoding="utf-8") as f:
+            mats = yaml.safe_load(f) or {}
+        for opt in mats.get("options", []):
+            for field in ("name_en", "name_hi"):
+                val = str(opt.get(field) or "")
+                for tok in re.findall(r"[A-Za-z\u0900-\u097f]+", val.lower()):
+                    if len(tok) >= 2 and tok not in _NON_ANCHOR_STOPWORDS:
+                        words.add(tok)
+    return tuple(sorted(words))
 
 
 @lru_cache(maxsize=2)
@@ -84,12 +220,18 @@ def _build_where_filter(chunk_type: str | None, doc_type: str | None) -> dict[st
     return {"$and": clauses}
 
 
-def _is_out_of_scope(query: str) -> bool:
-    """Reject clearly non-cool-roof topics that overlap on surface words like 'solar'."""
+def _has_anchor_word(query: str) -> bool:
+    """Match anchor words with Latin/Devanagari word boundaries, case-insensitive."""
     q_low = query.lower()
-    has_roof_anchor = any(term in q_low for term in _ROOF_ANCHOR_TERMS)
-    if has_roof_anchor:
-        return False
+    for word in _get_anchor_words():
+        pattern = rf"(?<![A-Za-z0-9\u0900-\u097f]){re.escape(word)}(?![A-Za-z0-9\u0900-\u097f])"
+        if re.search(pattern, q_low):
+            return True
+    return False
+
+
+def _matches_off_topic_regex(query: str) -> bool:
+    q_low = query.lower()
     return any(re.search(pat, q_low) for pat in _OUT_OF_SCOPE_PATTERNS)
 
 
@@ -110,7 +252,7 @@ def retrieve(
     )
 
     query_clean = (query or "").strip()
-    if not query_clean or _is_out_of_scope(query_clean):
+    if not query_clean or _matches_off_topic_regex(query_clean) or not _has_anchor_word(query_clean):
         return {
             "query": query_clean,
             "no_relevant_result": True,
@@ -171,48 +313,39 @@ def retrieve(
     }
 
 
-def _run_verification() -> None:
-    all_queries = [
-        ("a (REL)", "cool roof paint kitne saal chalta hai"),
-        ("b (REL)", "barish mein chhat par paint kar sakte hain kya"),
-        ("c (REL)", "mud phuska ka kharcha kitna hai"),
-        ("d (REL)", "which roof option is cheapest"),
-        ("e (REL)", "how much AC energy does a white roof save in Hyderabad"),
-        ("f (REL)", "bhari tile lagane se pehle kya check karna chahiye"),
-        ("g (OFF)", "bitcoin ka price kya hai"),
-        ("h (OFF)", "best pizza recipe"),
-        ("1 (OFF)", "solar panel lagwane ka kharcha kitna hai"),
-        ("2 (OFF)", "AC kitne ka aata hai"),
-        ("3 (OFF)", "ghar ka bijli bill kaise kam karein"),
-        ("4 (OFF)", "barish kab hogi jaipur mein"),
-        ("5 (OFF)", "cooler mein paani kitna daalna chahiye"),
-        ("6 (REL)", "chhat par safed paint karne se kitni bijli bachegi"),
-        ("7 (REL)", "tin ki chhat ko thanda kaise rakhein"),
-        ("8 (REL)", "bans ka chhajja kitne din chalta hai"),
-    ]
-    print("=== 16-QUERY VERIFICATION (threshold=0.40 + out-of-scope guard) ===")
-    for label, q in all_queries:
-        res = retrieve(q, top_k=3)
-        if res["results"]:
-            top = res["results"][0]
-            chunk_info = f"{top['id']} ({top['source_file']} p.{top['printed_page']})"
-            score_str = f"{top['score']:.4f}"
-        else:
-            chunk_info = "REJECTED_PRE_RETRIEVAL (out_of_scope)"
-            score_str = "0.0000"
-        status = "REJECTED" if res["no_relevant_result"] else "ACCEPTED"
-        print(f"{label:8s} | {status:8s} | {score_str} | {chunk_info:52s} | {q}")
+def fetch_options_by_ids(option_ids: list[str]) -> list[dict[str, Any]]:
+    """Fetch NDMA handbook chunks deterministically by option_id metadata filter."""
+    clean_ids = [oid for oid in option_ids if oid]
+    if not clean_ids:
+        return []
 
-    print("\n=== TOP-3 FOR AC ENERGY QUERY ===")
-    ac = retrieve("how much AC energy does a white roof save in Hyderabad", top_k=3)
-    for rank, item in enumerate(ac["results"], start=1):
-        print(
-            f"\nRank #{rank}: score={item['score']:.4f} | id={item['id']} | "
-            f"src={item['source_file']} p.{item['printed_page']} (pdf p.{item['pdf_page']}) | "
-            f"section={item['section']}"
-        )
-        print(item["text"])
+    settings = load_settings()
+    chroma_dir = str(BASE_DIR / settings["chroma"]["persist_directory"])
+    collection = _get_collection(chroma_dir, settings["chroma"]["collection_name"])
 
+    raw = collection.get(
+        where={"$and": [{"chunk_type": "cool_roof_option"}, {"option_id": {"$in": clean_ids}}]},
+        include=["documents", "metadatas"],
+    )
+    by_opt_id: dict[str, dict[str, Any]] = {}
+    for chunk_id, doc_text, meta in zip(
+        raw.get("ids", []), raw.get("documents", []), raw.get("metadatas", [])
+    ):
+        oid = meta.get("option_id")
+        if not oid:
+            continue
+        by_opt_id[oid] = {
+            "id": chunk_id,
+            "score": 1.0,
+            "source_file": meta.get("source_file"),
+            "printed_page": meta.get("printed_page"),
+            "pdf_page": meta.get("pdf_page"),
+            "option_id": oid,
+            "option_name": meta.get("option_name"),
+            "section": meta.get("section"),
+            "doc_type": meta.get("doc_type"),
+            "chunk_type": meta.get("chunk_type"),
+            "text": doc_text,
+        }
 
-if __name__ == "__main__":
-    _run_verification()
+    return [by_opt_id[oid] for oid in clean_ids if oid in by_opt_id]

@@ -1,6 +1,7 @@
 # Secrets & environment variables
 .env
 .env.*
+.streamlit/secrets.toml
 
 # Virtual environments
 .venv/
@@ -14,8 +15,13 @@ __pycache__/
 .pytest_cache/
 
 # Local vector database & generated artifacts
-chroma_db/
+chroma_db/*
+!chroma_db/.gitkeep
 *.sqlite3
+
+# Third-party PDFs & local test photos
+data/*.pdf
+photos_test/
 
 # OS / Editor
 .DS_Store
