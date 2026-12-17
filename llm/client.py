@@ -1,9 +1,10 @@
 """Gemini LLM client for Chhat Thandi.
 
 This is the ONLY module in the project that communicates with an LLM provider.
-Exposes exactly two public functions:
+Exposes strictly three public functions:
 - describe_roof_photo(image_bytes, mime_type) -> dict
 - explain_recommendations(user_inputs, calc_results, retrieved_chunks, no_relevant_result) -> str
+- is_question_in_scope(question) -> bool
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ _AI_UNAVAILABLE_BANNER = "AI की व्याख्या अभी उपल
 _DEVANAGARI_TO_ASCII = str.maketrans("०१२३४५६७८९", "0123456789")
 
 _logger = logging.getLogger(__name__)
+_SCOPE_CACHE: dict[str, bool] = {}
 
 
 def _load_settings() -> dict[str, Any]:
@@ -70,8 +72,9 @@ def _call_gemini_with_retry(
     contents: Any,
     system_instruction: str | None = None,
     response_mime_type: str | None = None,
+    temperature: float | None = None,
 ) -> str | None:
-    """Call primary model with exponential backoff (max_retries), then fallback_model once."""
+    """Call primary model with exponential backoff (max_retries), then fallback models."""
     settings = _load_settings()
     llm_cfg = settings.get("llm", {})
     primary_model = llm_cfg["model"]
@@ -92,6 +95,8 @@ def _call_gemini_with_retry(
         config_kwargs["system_instruction"] = system_instruction
     if response_mime_type:
         config_kwargs["response_mime_type"] = response_mime_type
+    if temperature is not None:
+        config_kwargs["temperature"] = temperature
     gen_config = types.GenerateContentConfig(**config_kwargs) if config_kwargs else None
 
     for attempt in range(max_retries):
@@ -453,6 +458,7 @@ def explain_recommendations(
         "2. केवल वही संख्याएं लिखें जो user_inputs या suitable_options_from_calculator में दी गई हैं "
         "(खर्च, अवधि, बचत, पेबैक, पृष्ठ संख्या)। retrieved_chunks के टेक्स्ट से कोई भी संख्या (जैसे GWh, %, तापमान, क्षेत्रफल) बिल्कुल न लें।\n"
         "3. retrieved_chunks का उपयोग केवल गुणात्मक जानकारी (कैसे काम करता है, फायदे, नुकसान, लगाने का तरीका) के लिए करें। लंबे उद्धरण न दें।\n"
+        "   यदि उपयोगकर्ता के प्रश्न का कोई हिस्सा दिए गए विकल्प या retrieved_chunks के टेक्स्ट में नहीं मिलता, तो उस हिस्से का उत्तर ठीक यही दें: \"इस बारे में मेरे पास जानकारी नहीं है\"। सामान्य जानकारी से कभी उत्तर न दें।\n"
         "4. हर विकल्प के साथ उसका स्रोत इस रूप में लिखें: (स्रोत: <source_file>, पृष्ठ <printed_page>)।\n"
         "5. बजट नियम: किसी विकल्प को 'बजट में फिट' (fits the budget) तभी कहें जब budget_status == 'fits' हो। "
         "यदि budget_status == 'may fit' है, तो साफ लिखें कि खर्च वास्तविक कोटेशन पर निर्भर करेगा और अधिकतम सीमा (upper limit) बताएं। "
@@ -499,3 +505,40 @@ def explain_recommendations(
         return second_answer
 
     return _build_template_summary(user_inputs, calc_results, retrieved_chunks)
+
+
+def is_question_in_scope(question: str) -> bool:
+    """Check via Gemini (YES/NO) whether an anchored question is about roof cooling.
+
+    Caches successful YES/NO responses; on 429/503 or unparseable responses, does
+    not cache and falls back to True (preserving the caller's keyword gate result).
+    """
+    q_key = " ".join((question or "").strip().lower().split())
+    if not q_key:
+        return False
+    if q_key in _SCOPE_CACHE:
+        return _SCOPE_CACHE[q_key]
+
+    scope_prompt = (
+        "Is this question about keeping a house roof cool, roof materials, roof heat, "
+        "or electricity saving from roof cooling? Answer YES or NO.\n"
+        "Reply with strictly ONE word: YES or NO.\n"
+        "Examples of NO: solar panel, solar heater, geyser, ceiling fan, cement price, "
+        "garden, water tank, house map."
+    )
+    raw_text = _call_gemini_with_retry(
+        contents=f"Question: {question.strip()}",
+        system_instruction=scope_prompt,
+        temperature=0.0,
+    )
+    if raw_text is None:
+        return True
+
+    tokens = re.findall(r"\b(YES|NO)\b", raw_text.strip().upper())
+    if tokens and tokens[0] == "NO":
+        _SCOPE_CACHE[q_key] = False
+        return False
+    if tokens and tokens[0] == "YES":
+        _SCOPE_CACHE[q_key] = True
+        return True
+    return True

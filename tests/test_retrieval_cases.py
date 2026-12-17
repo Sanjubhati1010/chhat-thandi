@@ -8,7 +8,7 @@ import chromadb
 import pytest
 import yaml
 
-from rag.retrieve import load_settings, retrieve
+from rag.retrieve import has_energy_saving_word, load_settings, retrieve
 
 
 CASES_PATH = Path(__file__).resolve().parent / "retrieval_cases.yaml"
@@ -46,7 +46,8 @@ def _load_cases():
 )
 @pytest.mark.parametrize("case", _load_cases())
 def test_retrieval_regression_case(case: dict):
-    res = retrieve(case["query"], top_k=3)
+    """Test deterministic retrieval + ranking + keyword fallback without live Gemini quota."""
+    res = retrieve(case["query"], top_k=3, use_llm_scope_check=False)
     expected = case["expected"]
     assert expected in {"accept", "reject"}
 
@@ -65,3 +66,25 @@ def test_retrieval_regression_case(case: dict):
             assert top1_opt == expected_opt, (
                 f"{case['id']} expected top-1 option_id={expected_opt!r}, got {top1_opt!r}"
             )
+
+
+@pytest.mark.skipif(
+    not _is_chroma_ingested(),
+    reason="chroma_db has not been ingested; run 'python -m rag.ingest' first",
+)
+def test_retrieve_ndma_scope_default_and_llm_gate_integration(monkeypatch):
+    import rag.retrieve as rag_retrieve
+
+    # Default (no energy keyword) -> NDMA handbook only
+    assert has_energy_saving_word("चूना कंक्रीट कितने साल चलता है") is False
+    assert has_energy_saving_word("सफेद पेंट से एसी की कितनी बिजली बचती है") is True
+
+    monkeypatch.setattr(rag_retrieve, "is_question_in_scope", lambda q: False)
+    rejected = retrieve("छत पर पानी की टंकी का रेट", top_k=3, use_llm_scope_check=True)
+    assert rejected["no_relevant_result"] is True
+    assert rejected["results"] == []
+
+    monkeypatch.setattr(rag_retrieve, "is_question_in_scope", lambda q: True)
+    res_ndma = retrieve("छत पर सफेद पेंट कितने साल चलता है", top_k=3, use_llm_scope_check=True)
+    assert res_ndma["no_relevant_result"] is False
+    assert all(ch["doc_type"] == "ndma_handbook" for ch in res_ndma["results"])

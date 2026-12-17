@@ -17,6 +17,7 @@ from rag.retrieve import (
     _get_collection,
     _get_embed_model,
     fetch_options_by_ids,
+    has_energy_saving_word,
     load_settings,
     retrieve,
 )
@@ -33,23 +34,6 @@ _RETRY_COOLDOWN_SECONDS = 10.0
 _SCOPE_NOTE_HI = (
     "यह टूल जलवायु क्षेत्र और छत के प्रकार के अनुसार विकल्प छांटता नहीं है (जांच बाकी है); "
     "भारी विकल्पों के लिए टिन/फूस की छत पर चेतावनी दी जाती है।"
-)
-_ENERGY_STUDY_KEYWORDS = (
-    "energy",
-    "saving",
-    "savings",
-    "bijli",
-    "kwh",
-    "bill",
-    "ac",
-    "study",
-    "report",
-    "lbnl",
-    "hyderabad",
-    "बचत",
-    "बिजली",
-    "ऊर्जा",
-    "अध्ययन",
 )
 
 
@@ -177,8 +161,7 @@ def _format_payback_cell_hi(opt: dict[str, Any]) -> str:
 
 
 def _is_energy_or_study_question(question: str) -> bool:
-    q_low = question.lower()
-    return any(kw in q_low for kw in _ENERGY_STUDY_KEYWORDS)
+    return has_energy_saving_word(question)
 
 
 def _run_explanation(

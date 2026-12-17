@@ -15,6 +15,8 @@ import chromadb
 import yaml
 from sentence_transformers import SentenceTransformer
 
+from llm.client import is_question_in_scope
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SETTINGS_PATH = BASE_DIR / "config" / "settings.yaml"
@@ -141,6 +143,21 @@ _DOMAIN_ANCHOR_WORDS = {
     "tapati",
 }
 
+_ENERGY_SAVING_WORDS = (
+    "bijli",
+    "बिजली",
+    "bachat",
+    "बचत",
+    "saving",
+    "savings",
+    "kwh",
+    "energy",
+    "ac",
+    "study",
+    "hyderabad",
+    "report",
+)
+
 _NON_ANCHOR_STOPWORDS = {
     "and",
     "or",
@@ -156,9 +173,12 @@ _NON_ANCHOR_STOPWORDS = {
     "per",
     "rs",
     "sqft",
+    "water",
+    "spray",
     "ki",
     "ka",
     "ke",
+    "paani",
     "की",
     "का",
     "के",
@@ -169,6 +189,9 @@ _NON_ANCHOR_STOPWORDS = {
     "या",
     "हो",
     "है",
+    "पानी",
+    "वाली",
+    "वाले",
 }
 
 
@@ -179,18 +202,29 @@ def load_settings(path: Path = SETTINGS_PATH) -> dict[str, Any]:
 
 @lru_cache(maxsize=1)
 def _get_anchor_words() -> tuple[str, ...]:
-    """Build anchor-word set from materials.yaml option names plus domain terms."""
+    """Build anchor-word set from materials.yaml option names/aliases plus domain terms."""
     words = set(_DOMAIN_ANCHOR_WORDS)
     if MATERIALS_PATH.exists():
         with MATERIALS_PATH.open("r", encoding="utf-8") as f:
             mats = yaml.safe_load(f) or {}
         for opt in mats.get("options", []):
-            for field in ("name_en", "name_hi"):
-                val = str(opt.get(field) or "")
+            sources = [opt.get("name_en"), opt.get("name_hi"), *(opt.get("aliases") or [])]
+            for raw_val in sources:
+                val = str(raw_val or "")
                 for tok in re.findall(r"[A-Za-z\u0900-\u097f]+", val.lower()):
                     if len(tok) >= 2 and tok not in _NON_ANCHOR_STOPWORDS:
                         words.add(tok)
     return tuple(sorted(words))
+
+
+def has_energy_saving_word(query: str) -> bool:
+    """Return True when query contains energy/electricity/saving words (word-boundary)."""
+    q_low = (query or "").lower()
+    for word in _ENERGY_SAVING_WORDS:
+        pattern = rf"(?<![A-Za-z0-9\u0900-\u097f]){re.escape(word)}(?![A-Za-z0-9\u0900-\u097f])"
+        if re.search(pattern, q_low):
+            return True
+    return False
 
 
 @lru_cache(maxsize=2)
@@ -241,6 +275,7 @@ def retrieve(
     chunk_type: str | None = None,
     doc_type: str | None = None,
     threshold: float | None = None,
+    use_llm_scope_check: bool = True,
 ) -> dict[str, Any]:
     """Query ChromaDB and return ranked chunks plus a no_relevant_result flag."""
     settings = load_settings()
@@ -262,12 +297,28 @@ def retrieve(
             "results": [],
         }
 
+    if use_llm_scope_check and not is_question_in_scope(query_clean):
+        return {
+            "query": query_clean,
+            "no_relevant_result": True,
+            "best_score": 0.0,
+            "threshold": min_score,
+            "fallback_message": NO_INFO_HI,
+            "results": [],
+        }
+
+    effective_doc_type = (
+        doc_type
+        if doc_type is not None
+        else (None if has_energy_saving_word(query_clean) else "ndma_handbook")
+    )
+
     model = _get_embed_model(settings["embeddings"]["model_name"])
     chroma_dir = str(BASE_DIR / settings["chroma"]["persist_directory"])
     collection = _get_collection(chroma_dir, settings["chroma"]["collection_name"])
 
     query_vec = model.encode([query_clean], normalize_embeddings=True, show_progress_bar=False).tolist()
-    where_filter = _build_where_filter(chunk_type, doc_type)
+    where_filter = _build_where_filter(chunk_type, effective_doc_type)
 
     raw = collection.query(
         query_embeddings=query_vec,

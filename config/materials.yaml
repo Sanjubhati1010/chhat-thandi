@@ -51,6 +51,13 @@ options:
   - id: bamboo_thatch_screen
     name_en: "Bamboo, Thatch & Palm Leaves Roof Screen"
     name_hi: "बांस / फूस / ताड़ पत्ते की छत स्क्रीन"
+    aliases:
+      - "बांस की छत"
+      - "फूस का छप्पर"
+      - "ताड़ के पत्ते"
+      - "bans ka chhajja"
+      - "phoos ki chhat"
+      - "bamboo thatch"
     zones: [HD, WH, CM]
     skill: diy
     effectiveness_label: "Medium to High"
@@ -71,6 +78,13 @@ options:
   - id: green_net_shading
     name_en: "Green Net Shading"
     name_hi: "ग्रीन नेट शेडिंग"
+    aliases:
+      - "ग्रीन नेट"
+      - "हरी जाली"
+      - "छत पर जाली"
+      - "green net"
+      - "hari jaali"
+      - "shade net"
     zones: [HD, WH, CM]
     skill: diy_or_expert
     effectiveness_label: "Medium"
@@ -90,6 +104,13 @@ options:
   - id: roof_mist_cooling
     name_en: "Roof Mist Cooling"
     name_hi: "रूफ मिस्ट कूलिंग (पानी की फुहार)"
+    aliases:
+      - "पानी की फुहार"
+      - "रूफ मिस्ट"
+      - "फुहार कूलिंग"
+      - "paani ki fuhar"
+      - "mist cooling"
+      - "water spray"
     zones: [HD, WH, CM]
     skill: diy_or_expert
     effectiveness_label: "Good"
@@ -109,6 +130,13 @@ options:
   - id: cool_roof_paint
     name_en: "Cool Roof Paint"
     name_hi: "कूल रूफ पेंट"
+    aliases:
+      - "सफेद पेंट"
+      - "सफ़ेद पेंट"
+      - "कूल रूफ पेंट"
+      - "safed paint"
+      - "white paint"
+      - "cool roof coating"
     zones: [HD, WH, CM]
     skill: diy_or_expert
     effectiveness_label: "Good"
@@ -148,6 +176,12 @@ options:
   - id: gravel_roof
     name_en: "Gravel Roof (Tar and Gravel / Built-Up Roofing)"
     name_hi: "बजरी की छत (टार और ग्रेवल)"
+    aliases:
+      - "बजरी की छत"
+      - "टार और बजरी"
+      - "गिट्टी की छत"
+      - "bajri ki chhat"
+      - "tar gravel roof"
     zones: [HD, WH, CM]
     skill: expert
     effectiveness_label: "Medium to High"
@@ -168,6 +202,12 @@ options:
   - id: modified_bitumen_membrane
     name_en: "Modified Bitumen Membrane"
     name_hi: "मॉडिफाइड बिटुमेन मेम्ब्रेन"
+    aliases:
+      - "बिटुमेन शीट"
+      - "बिटुमेन मेम्ब्रेन"
+      - "डामर की परत"
+      - "bitumen sheet"
+      - "waterproofing membrane"
     zones: [HD, WH, CM]
     skill: expert
     effectiveness_label: "Medium"
@@ -187,6 +227,12 @@ options:
   - id: thermoplastic_membrane
     name_en: "Thermoplastic Membrane"
     name_hi: "थर्मोप्लास्टिक मेम्ब्रेन"
+    aliases:
+      - "थर्मोप्लास्टिक शीट"
+      - "प्लास्टिक मेम्ब्रेन"
+      - "रिफ्लेक्टिव शीट"
+      - "plastic sheet roof"
+      - "thermoplastic sheet"
     zones: [HD, WH, CM]
     skill: expert
     effectiveness_label: "Good"
@@ -207,6 +253,13 @@ options:
   - id: heat_insulation_tiles
     name_en: "Heat Insulation Tiles"
     name_hi: "हीट इंसुलेशन टाइल्स"
+    aliases:
+      - "हीट इंसुलेशन टाइल"
+      - "गर्मी रोकने वाली टाइल"
+      - "सिरेमिक टाइल"
+      - "bhari tile"
+      - "garmi rokne wali tile"
+      - "heat insulation tile"
     zones: [HD, WH, CM]
     skill: expert
     effectiveness_label: "Good"
@@ -226,6 +279,13 @@ options:
   - id: hollow_tiles
     name_en: "Hollow Terracotta / Concrete Tiles"
     name_hi: "खोखली टेराकोटा / कंक्रीट टाइल्स"
+    aliases:
+      - "खोखली टाइल"
+      - "टेराकोटा टाइल"
+      - "मिट्टी की टाइल"
+      - "khokhli tile"
+      - "terracotta tile"
+      - "hollow tile"
     zones: [HD, WH, CM]
     skill: expert
     effectiveness_label: "Good"
@@ -245,6 +305,13 @@ options:
   - id: inverted_earthen_pots
     name_en: "Inverted Earthen Pots"
     name_hi: "उल्टे मिट्टी के घड़े"
+    aliases:
+      - "उल्टे मटके"
+      - "मिट्टी के घड़े"
+      - "मटका"
+      - "मटके"
+      - "ulte matke"
+      - "mitti ke ghade"
     zones: [HD, CM]
     skill: expert
     effectiveness_label: "Good"
@@ -265,6 +332,13 @@ options:
   - id: mud_phuska
     name_en: "Mud Phuska"
     name_hi: "मड फुस्का (मिट्टी-भूसा-गोबर की परत)"
+    aliases:
+      - "मड फुस्का"
+      - "फुस्का"
+      - "मिट्टी भूसा गोबर"
+      - "phuska"
+      - "mitti bhusa"
+      - "mud phuska"
     zones: [HD, CM]
     skill: expert
     effectiveness_label: "Medium to High"
@@ -285,6 +359,13 @@ options:
   - id: xps_sheets
     name_en: "Extruded Polystyrene (XPS) Sheets"
     name_hi: "XPS (पॉलिस्टीरीन) शीट"
+    aliases:
+      - "पॉलिस्टीरीन शीट"
+      - "फोम शीट"
+      - "थर्मल इंसुलेशन शीट"
+      - "foam sheet"
+      - "xps sheet"
+      - "insulation board"
     zones: [HD, WH, CM]
     skill: expert
     effectiveness_label: "Medium"
@@ -305,6 +386,13 @@ options:
   - id: lime_concrete
     name_en: "Lime Concrete"
     name_hi: "चूना कंक्रीट"
+    aliases:
+      - "चूना"
+      - "चूना कंक्रीट"
+      - "चूना सुर्खी"
+      - "chuna"
+      - "chuna concrete"
+      - "lime mortar"
     zones: [HD, CM]
     skill: expert
     effectiveness_label: "Good"
@@ -325,6 +413,13 @@ options:
   - id: broken_china_mosaic
     name_en: "Broken China Mosaic"
     name_hi: "टूटी चीनी मोज़ेक (चाइना मोज़ेक)"
+    aliases:
+      - "चाइना मोज़ेक"
+      - "टूटी टाइल मोज़ेक"
+      - "चीनी मोज़ेक"
+      - "tuti tile mosaic"
+      - "china mosaic"
+      - "safed tile tukde"
     zones: [HD, CM]
     skill: expert
     effectiveness_label: "Medium"
@@ -345,6 +440,12 @@ options:
   - id: thermocrete
     name_en: "Thermocrete Insulation"
     name_hi: "थर्मोक्रीट इंसुलेशन"
+    aliases:
+      - "थर्मोक्रीट"
+      - "थर्मोक्रीट मसाला"
+      - "थर्मोक्रीट मोर्टार"
+      - "thermocrete"
+      - "thermocrete mortar"
     zones: [HD, WH, CM]
     skill: expert
     effectiveness_label: "Good"
@@ -364,6 +465,12 @@ options:
   - id: cellulose_fibre
     name_en: "Cellulose Fibre"
     name_hi: "सेल्युलोज़ फाइबर"
+    aliases:
+      - "सेल्युलोज़ फाइबर"
+      - "सेल्युलोज़ इंसुलेशन"
+      - "सेल्यूलोज फाइबर"
+      - "cellulose"
+      - "cellulose fibre"
     zones: [HD, CM]
     skill: expert
     effectiveness_label: "Low to Medium"

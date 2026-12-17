@@ -50,13 +50,17 @@ def _sample_chunks():
     ]
 
 
-def test_only_two_public_functions_exposed():
+def test_only_three_public_functions_exposed():
     public_funcs = sorted(
         name
         for name, val in vars(llm_client).items()
         if callable(val) and not name.startswith("_") and getattr(val, "__module__", "") == llm_client.__name__
     )
-    assert public_funcs == ["describe_roof_photo", "explain_recommendations"]
+    assert public_funcs == [
+        "describe_roof_photo",
+        "explain_recommendations",
+        "is_question_in_scope",
+    ]
 
 
 def test_no_relevant_result_returns_fixed_string_without_calling_model(monkeypatch):
@@ -345,3 +349,74 @@ def test_numeric_guard_rejects_unmentioned_option_page_number(monkeypatch):
     )
     assert "पृष्ठ 17" not in res
     assert "पृष्ठ 10" in res
+
+
+def test_is_question_in_scope_caches_yes_no_and_uses_temp_zero(monkeypatch):
+    llm_client._SCOPE_CACHE.clear()
+    monkeypatch.setenv("GEMINI_API_KEY", "test-secret-key-999")
+    calls: list[tuple[str, float | None]] = []
+
+    class FakeModels:
+        def generate_content(self, *, model, contents, config=None):
+            temp = getattr(config, "temperature", None) if config else None
+            calls.append((contents, temp))
+            if "tanki" in contents:
+                return SimpleNamespace(text="NO")
+            return SimpleNamespace(text="YES")
+
+    monkeypatch.setattr(llm_client.genai, "Client", lambda api_key: SimpleNamespace(models=FakeModels()))
+
+    assert llm_client.is_question_in_scope("chhat par paani ki tanki ka rate") is False
+    assert llm_client.is_question_in_scope("chhat par paani ki tanki ka rate") is False  # cache hit
+    assert len(calls) == 1
+    assert calls[0][1] == 0.0
+
+    assert llm_client.is_question_in_scope("chhat par safed paint kaise karein") is True
+    assert llm_client.is_question_in_scope("chhat par safed paint kaise karein") is True  # cache hit
+    assert len(calls) == 2
+    assert calls[1][1] == 0.0
+
+
+def test_is_question_in_scope_fallback_on_429_does_not_cache(monkeypatch):
+    llm_client._SCOPE_CACHE.clear()
+    monkeypatch.setenv("GEMINI_API_KEY", "test-secret-key-999")
+    monkeypatch.setattr(llm_client.time, "sleep", lambda s: None)
+
+    fail = {"flag": True}
+
+    class FakeModels:
+        def generate_content(self, *, model, contents, config=None):
+            if fail["flag"]:
+                raise errors.APIError(429, {"error": {"message": "Rate limit"}})
+            return SimpleNamespace(text="NO")
+
+    monkeypatch.setattr(llm_client.genai, "Client", lambda api_key: SimpleNamespace(models=FakeModels()))
+
+    # On 429/503 exhaustion, falls back to True (keyword rule) and does NOT cache the failure
+    assert llm_client.is_question_in_scope("chhat par solar heater ka rate") is True
+    assert "chhat par solar heater ka rate" not in llm_client._SCOPE_CACHE
+
+    # Once recovered, same question calls Gemini again and caches NO -> False
+    fail["flag"] = False
+    assert llm_client.is_question_in_scope("chhat par solar heater ka rate") is False
+    assert llm_client._SCOPE_CACHE["chhat par solar heater ka rate"] is False
+
+
+def test_explanation_prompt_forbids_general_knowledge_for_unanswered_part(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-secret-key-999")
+    captured: list[str] = []
+
+    class FakeModels:
+        def generate_content(self, *, model, contents, config=None):
+            captured.append(getattr(config, "system_instruction", ""))
+            return SimpleNamespace(
+                text="- कूल रूफ पेंट: खर्च up to Rs 20000 (स्रोत: Cool-Roof-Handbook.pdf, पृष्ठ 10)।"
+            )
+
+    monkeypatch.setattr(llm_client.genai, "Client", lambda api_key: SimpleNamespace(models=FakeModels()))
+
+    llm_client.explain_recommendations(
+        _sample_inputs(), _sample_calc(), _sample_chunks(), no_relevant_result=False
+    )
+    assert captured
+    assert "इस बारे में मेरे पास जानकारी नहीं है" in captured[0]

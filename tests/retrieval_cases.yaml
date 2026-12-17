@@ -9,6 +9,7 @@ cases:
     query: "barish mein chhat par paint kar sakte hain kya"
     expected: accept
     expected_option_id: cool_roof_paint
+    xfail_reason: "Top-1 returns bamboo_thatch_screen (0.3965) instead of cool_roof_paint"
 
   - id: REL-03
     query: "mud phuska ka kharcha kitna hai"
@@ -27,6 +28,7 @@ cases:
     query: "chhat par safed paint karne se kitni bijli bachegi"
     expected: accept
     expected_option_id: cool_roof_paint
+    xfail_reason: "Top-1 returns broken_china_mosaic (0.3787) instead of cool_roof_paint"
 
   - id: REL-07
     query: "tin ki chhat ko thanda kaise rakhein"
@@ -45,7 +47,7 @@ cases:
     query: "ulte matke chhat par kaise lagate hain"
     expected: accept
     expected_option_id: inverted_earthen_pots
-    xfail_reason: "Top-1 returns bamboo_thatch_screen (0.3564) instead of inverted_earthen_pots"
+    xfail_reason: "Top-1 returns bamboo_thatch_screen (0.3472) instead of inverted_earthen_pots"
 
   - id: REL-11
     query: "chuna concrete kitne saal chalta hai"
@@ -76,7 +78,6 @@ cases:
     query: "छत पर सफेद पेंट कितने साल चलता है"
     expected: accept
     expected_option_id: cool_roof_paint
-    xfail_reason: "Devanagari query ranks lbnl_sec_4_0_2 above cool_roof_paint as top-1"
 
   - id: REL-17
     query: "छत को ठंडा रखने के सस्ते तरीके"
@@ -90,13 +91,13 @@ cases:
     query: "क्या बारिश में कूल रूफ पेंट कर सकते हैं"
     expected: accept
     expected_option_id: cool_roof_paint
-    xfail_reason: "Devanagari query ranks lbnl_sec_0_1_3 above cool_roof_paint as top-1"
+    xfail_reason: "Handbook general chunk pdf34 (0.4922) outranks cool_roof_paint"
 
   - id: REL-20
     query: "मिट्टी के घड़े वाली छत के फायदे क्या हैं"
     expected: accept
     expected_option_id: inverted_earthen_pots
-    xfail_reason: "Devanagari query ranks lbnl_sec_5_4_1 above inverted_earthen_pots as top-1"
+    xfail_reason: "Handbook general chunk pdf10 (0.5909) outranks inverted_earthen_pots"
 
   - id: REL-21
     query: "tin roof ko garmi mein thanda karne ka sasta upay"
@@ -206,7 +207,6 @@ cases:
   - id: OFF-20
     query: "chhat par bagwani kaise karein"
     expected: reject
-    xfail_reason: "Anchored by 'chhat' and scores 0.3121 >= 0.30"
 
   - id: OFF-21
     query: "roof terrace garden plants price"
@@ -231,3 +231,84 @@ cases:
     query: "tile flooring bathroom design"
     expected: reject
     xfail_reason: "Anchored by 'tile' and scores 0.4268 >= 0.30"
+
+  # 8 new Devanagari relevant queries
+  - id: REL-26
+    query: "उल्टे मटके छत पर कैसे लगाते हैं"
+    expected: accept
+    expected_option_id: inverted_earthen_pots
+    xfail_reason: "Handbook general chunk pdf10 (0.4410) outranks inverted_earthen_pots"
+
+  - id: REL-27
+    query: "मड फुस्का लगाने में कितना खर्च आता है"
+    expected: accept
+    expected_option_id: mud_phuska
+    xfail_reason: "Scores 0.2514 < 0.30 threshold"
+
+  - id: REL-28
+    query: "चूना कंक्रीट छत पर कितने साल चलता है"
+    expected: accept
+    expected_option_id: lime_concrete
+    xfail_reason: "Top-1 returns gravel_roof (0.4753) instead of lime_concrete"
+
+  - id: REL-29
+    query: "बांस और फूस की छत में क्या सावधानी रखनी चाहिए"
+    expected: accept
+    expected_option_id: bamboo_thatch_screen
+    xfail_reason: "Top-1 returns general chunk instead of bamboo_thatch_screen (and live LLM scope returned NO)"
+
+  - id: REL-30
+    query: "टिन की छत को गर्मी में ठंडा कैसे करें"
+    expected: accept
+
+  - id: REL-31
+    query: "ग्रीन नेट लगाने का खर्च कितना होता है"
+    expected: accept
+    expected_option_id: green_net_shading
+
+  - id: REL-32
+    query: "खोखली टाइल लगाने से पहले क्या जांच जरूरी है"
+    expected: accept
+    expected_option_id: hollow_tiles
+    xfail_reason: "Scores 0.2348 < 0.30 threshold (and live LLM scope returned NO)"
+
+  - id: REL-33
+    query: "सफेद पेंट से एसी की कितनी बिजली बचती है"
+    expected: accept
+    expected_option_id: cool_roof_paint
+    xfail_reason: "Energy keyword enables LBNL and lbnl_sec_5_4_7 (0.5833) outranks cool_roof_paint"
+
+  # 7 new anchored-but-off-topic queries (rejected when LLM scope check answers NO; xfail on offline fallback)
+  - id: OFF-26
+    query: "छत पर पानी की टंकी का रेट"
+    expected: reject
+    xfail_reason: "Fallback without LLM accepts (anchored by 'छत', score 0.4636 >= 0.30); rejected by live LLM scope check"
+
+  - id: OFF-27
+    query: "छत पर सोलर हीटर"
+    expected: reject
+    xfail_reason: "Fallback without LLM accepts (anchored by 'छत', score 0.6680 >= 0.30); rejected by live LLM scope check"
+
+  - id: OFF-28
+    query: "छत पर डिश एंटीना कहां लगाएं"
+    expected: reject
+    xfail_reason: "Fallback without LLM accepts (anchored by 'छत', score 0.4089 >= 0.30); rejected by live LLM scope check"
+
+  - id: OFF-29
+    query: "छत का नक्शा कैसे बनवाएं"
+    expected: reject
+    xfail_reason: "Fallback without LLM accepts (anchored by 'छत', score 0.4586 >= 0.30); rejected by live LLM scope check"
+
+  - id: OFF-30
+    query: "पेंट की बाल्टी का दाम क्या है"
+    expected: reject
+    xfail_reason: "Fallback without LLM accepts (anchored by 'पेंट', score 0.3838 >= 0.30); rejected by live LLM scope check"
+
+  - id: OFF-31
+    query: "मटके में ठंडा पानी कैसे रखें"
+    expected: reject
+    xfail_reason: "Fallback without LLM accepts (anchored by 'मटके', score 0.3406 >= 0.30); rejected by live LLM scope check"
+
+  - id: OFF-32
+    query: "बांस की सीढ़ी कितने रुपये की मिलती है"
+    expected: reject

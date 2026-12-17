@@ -62,25 +62,7 @@ _PAGE16_COPYPASTE_NOISE = {
     "coating acts as waterproof membrane",
 }
 
-# Helpful Hinglish/Hindi search aliases per option so Romanized queries retrieve accurately
-_OPTION_ALIASES: dict[str, str] = {
-    "bamboo_thatch_screen": "bans ka chhajja, phoos, chhat par chhaya, tin ki chhat thanda karna, sasta roof screen, kitne din saal chalta hai",
-    "green_net_shading": "hari jaali, green net, chhat par shade, tin ki chhat thandi karna",
-    "roof_mist_cooling": "paani ki fuhar, sprinkler, chhat thandi karna",
-    "cool_roof_paint": "chhat par safed paint, white paint, chuna, cool roof coating, bijli bachat, tin ki chhat par paint, barish mein paint",
-    "gravel_roof": "bajri ki chhat, tar gravel",
-    "modified_bitumen_membrane": "bitumen sheet, waterproofing membrane",
-    "thermoplastic_membrane": "plastic sheet, white membrane, tin roof coating",
-    "heat_insulation_tiles": "garmi rokne wali tile, bhari tile, structural check",
-    "hollow_tiles": "khokhli tile, terracotta tile, mitti ki tile, bhari tile",
-    "inverted_earthen_pots": "ulte matke, mitti ke ghade, purana desi tarika, bhari chhat",
-    "mud_phuska": "mitti bhusa gobar, mud phuska kharcha, desi chhat thandi karna",
-    "xps_sheets": "foam sheet, thermal insulation board, halki sheet",
-    "lime_concrete": "chuna concrete, surkhi, bhari chhat structural check",
-    "broken_china_mosaic": "tuti tile mosaic, safed tile tukde, bhari chhat",
-    "thermocrete": "thermocrete mortar, bhari chhat insulation",
-    "cellulose_fibre": "paper fibre insulation, bhari chhat",
-}
+# Aliases for each option are loaded directly from config/materials.yaml.
 
 # LBNL report main body section headings (printed pages 1..16 = PDF pages 8..23).
 # Stopping at "9 References" excludes appendix tables (weather stations & sensor logs)
@@ -205,13 +187,14 @@ def extract_handbook_chunks(handbook_path: Path, materials_path: Path) -> list[d
         zones = ", ".join(opt.get("zones", []))
         pros = "; ".join(opt.get("pros", []))
         cons = "; ".join(opt.get("cons", []))
-        aliases = _OPTION_ALIASES.get(opt_id, "")
+        aliases_list = [str(a).strip() for a in (opt.get("aliases") or []) if str(a).strip()]
+        aliases = ", ".join(aliases_list)
 
         header_parts = [f"Cool Roof Option: {name_en}"]
         if name_hi:
             header_parts.append(f"Hindi Name: {name_hi}")
         if aliases:
-            header_parts.append(f"Common Terms: {aliases}")
+            header_parts.append(f"Aliases: {aliases}")
         if cost_raw:
             header_parts.append(f"Cost: {cost_raw}")
         if lifespan_str:
