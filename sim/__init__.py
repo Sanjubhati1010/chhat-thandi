@@ -11,6 +11,12 @@ from sim.layers import (
     load_layers,
 )
 from sim.metrics import compute_degree_hours_reduction, compute_metrics
+from sim.montecarlo import (
+    MonteCarloInputs,
+    MonteCarloResult,
+    build_mc_inputs_from_materials,
+    run_monte_carlo,
+)
 from sim.weather import fetch_hourly_weather, find_hottest_7day_window, typical_hot_week
 
 __all__ = [
@@ -18,15 +24,19 @@ __all__ = [
     "InnerBoundaryCondition",
     "LayerPropertyError",
     "MaterialLayer",
+    "MonteCarloInputs",
+    "MonteCarloResult",
     "RoofAssembly",
     "SimulationConfig",
     "SimulationResult",
     "build_assembly",
+    "build_mc_inputs_from_materials",
     "compute_degree_hours_reduction",
     "compute_metrics",
     "fetch_hourly_weather",
     "find_hottest_7day_window",
     "load_layers",
+    "run_monte_carlo",
     "run_simulation",
     "typical_hot_week",
 ]

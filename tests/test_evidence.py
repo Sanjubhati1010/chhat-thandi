@@ -1,0 +1,87 @@
+"""Unit & AppTest verification for Phase G (app_pages/evidence.py)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PIL import Image
+from streamlit.testing.v1 import AppTest
+
+from app_pages.evidence import summarize_evidence_state
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+APP_PATH = str(BASE_DIR / "app.py")
+
+
+def test_evidence_page_blocked_live_repo_state(monkeypatch):
+    """Evidence page renders BLOCKED validation report, all credits, limits, and 7-page table."""
+    import ui.state as ui_state
+
+    monkeypatch.setattr(
+        ui_state,
+        "load_feature_flags",
+        lambda *a, **k: {"lab": False, "risk": False, "ask": False, "evidence": True},
+    )
+    monkeypatch.setattr(ui_state, "is_feature_enabled", lambda flag, *a, **k: flag == "evidence")
+
+    summary = summarize_evidence_state()
+    assert summary["validation_passed"] is False
+    assert summary["is_blocked"] is True
+    assert summary["sourced_count"] == 0
+    assert summary["null_count"] >= 20
+
+    at = AppTest.from_file(APP_PATH, default_timeout=120)
+    at.run()
+    at.switch_page("app_pages/evidence.py").run()
+
+    assert len(at.exception) == 0
+    md_all = "\n".join(m.value for m in at.markdown)
+    assert "BLOCKED BY NULL MATERIAL PROPERTIES" in md_all
+    assert "NDMA" in md_all and "TARU" in md_all and "LBNL" in md_all and "Open-Meteo" in md_all
+    assert "ERA5" in md_all
+    assert "1-D" in md_all
+    assert len(at.dataframe) == 1
+    df = at.dataframe[0].value
+    assert len(df) == 7
+
+
+def test_evidence_summary_and_page_with_completed_report_and_plot(tmp_path: Path, monkeypatch):
+    """When validation passes and a plot exists, Evidence page detects verified state and renders plot."""
+    import app_pages.evidence as ev_mod
+
+    report_file = tmp_path / "validation_report.md"
+    report_file.write_text(
+        "# Phase C Validation Report\n\n## Verdict: Model **reproduces the measurements within 12.0%**\n",
+        encoding="utf-8",
+    )
+    plot_file = tmp_path / "validation_plot.png"
+    Image.new("RGB", (120, 60), "#1F4E79").save(plot_file)
+
+    layers_file = tmp_path / "layers.yaml"
+    layers_file.write_text(
+        """
+layers:
+  - id: "bare_concrete_slab"
+    name: "Concrete"
+    thickness_m: 0.15
+    conductivity_W_mK: 1.4
+    density_kg_m3: 2300.0
+    specific_heat_J_kgK: 880.0
+    solar_reflectance: 0.30
+    thermal_emittance: 0.90
+    source: "IS 3792"
+    confidence: "verified"
+""",
+        encoding="utf-8",
+    )
+
+    summary = ev_mod.summarize_evidence_state(
+        report_path=report_file,
+        plot_path=plot_file,
+        layers_path=layers_file,
+    )
+    assert summary["validation_passed"] is True
+    assert summary["plot_exists"] is True
+    assert summary["sourced_count"] == 1
+    assert summary["null_count"] == 0
+    assert "`bare_concrete_slab` (IS 3792)" in summary["sourced_sources"]

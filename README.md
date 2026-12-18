@@ -1,30 +1,19 @@
 # छत ठंडी (Chhat Thandi)
 
-A Hindi-first cool roof advisor for low-income homes in Rajasthan, India. Users describe their roof type, area, budget, electricity bill, insulation status, cooling appliance, and optional roof photo, and the app recommends cool-roof options with cost ranges, lifespans, safety warnings, and clearly-labelled savings estimates sourced from published documents.
+A Hindi-first cool roof advisor for low-income homes in Rajasthan, India. Users enter their roof type, area, budget, electricity bill, tariff, cooling appliance, and optional roof photo/question, and the app surfaces budget-filtered cool-roof options, structural safety warnings, retrieved document citations, and clearly labelled savings estimates.
 
-## Architecture & Principles
+For deeper technical details, see [docs/MODEL_CARD.md](docs/MODEL_CARD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [docs/FIELD_TEST.md](docs/FIELD_TEST.md).
 
-- **Free to run locally:** Streamlit UI, local persistent ChromaDB, and local multilingual embeddings (`paraphrase-multilingual-MiniLM-L12-v2`) via `sentence-transformers`.
-- **Deterministic math (`calc/savings.py`):** All cost and saving calculations happen in pure Python reading `config/materials.yaml`. Missing saving ranges (`null`) always report `"saving data not available"` and are never guessed.
-- **Provider-isolated LLM (`llm/client.py`):** Uses `google-genai` with `GEMINI_API_KEY` from `.env` and the model name from `config/settings.yaml`. Only describes roof photos (without measuring) and explains retrieved document chunks + calculator results in simple Hindi.
-- **Strict grounding & safety:** Every recommendation cites its source file and page number, falls back to `"इस बारे में मेरे पास जानकारी नहीं है"` when retrieval finds nothing relevant, labels every saving figure as an estimate citing its source study, and always displays roof safety warnings.
-Phase C: validation harness against the LBNL/IIIT field data (data/1026804.pdf). Show a 10-line plan first and wait for my OK. This phase decides whether the model is credible: be strict and honest.
+## Architecture & Highlights
 
-Measured values to check against the PDF and cite with page numbers (Satyam Learning Center, Hyderabad, 2006; two adjacent 700 m2 buildings, West and East):
-- Phase I (16 Jan-22 Mar): both roofs bare concrete, reflectance 0.30; max roof surface temperature 54.7 C; peak ceiling heat flux West 12.8, East 11.0 W/m2.
-- Phase II (27 Mar-22 Jul): West white (aged reflectance 0.70), East black (0.10-0.12); max surface temperature West 41.2, East 71.3 C; peak ceiling flux West 12.6, East 21.9 W/m2.
-- Phase III (4 Aug-16 Dec): both white; max surface temperature West 38.3, East 39.6 C; peak flux West 7.6, East 8.6 W/m2.
-1. Search the PDF and its attachments for the roof construction (slab thickness, screed, insulation, ceiling), the indoor temperature and the site coordinates. Report what is found (with pages) and what is NOT found. Do not guess; unknown items become free parameters.
-2. config/validation_cases.yaml with these numbers, pages, and what each measures (a maximum over a whole phase, not a daily value).
-3. scripts/validate.py: fetch Open-Meteo weather for Hyderabad for each phase (gridded reanalysis, not on-site weather, so some error is expected) and run the engine for both buildings and all phases.
-4. CALIBRATION RULE: calibrate unknown parameters ONLY on Phase I. Freeze them. Predict Phases II and III with no retuning. Report predicted vs measured max surface temperature and peak flux for every case (absolute and percent error) as a table and a plot. Also report the black-vs-white difference in Phase II (measured 30.1 C), which was measured under identical weather.
-5. Sensitivity: results when reflectance shifts by +-0.05 and weather by +-1 C.
-6. reports/validation_report.md: tables, plots, calibrated values, and one honest verdict: "reproduces the measurements within X", "partly", or "does not". Do not soften a bad result.
-7. Create config/layers.yaml: one entry per option in config/materials.yaml plus bare concrete slab and coating layers, ALL properties null with a "needed_for" note. I will fill the values from published sources.
-If anything is blocked by null properties, list exactly which values you need and stop. Do not fill them with guesses. STOP.
-## Get the data
+- **Local & free-to-run core:** Streamlit multi-page UI (`app.py` + `app_pages/`), local persistent ChromaDB (`chroma_db/`), and local multilingual embeddings (`paraphrase-multilingual-MiniLM-L12-v2`) via `sentence-transformers`.
+- **Deterministic math (`calc/savings.py`):** Reads `config/materials.yaml`. Options lacking measured savings (`15/16`) return `"saving data not available"`, fan/cooler homes never receive rupee estimates, and heavy materials on `tin`/`thatch` roofs are flagged `not_recommended_without_structural_check`.
+- **Provider-isolated LLM (`llm/client.py`, `llm/agent.py`):** Uses `google-genai` (`gemini-3.5-flash-lite` with `gemini-3.8-flash` & `gemini-3.6-flash` fallbacks in `config/settings.yaml`, `GEMINI_API_KEY` from `.env`). Enforces retrieval gating (`"इस बारे में मेरे पास जानकारी नहीं है"`), numeric guards rejecting invented numbers, retries on `429`/`5xx`, and never caches failures.
+- **Physics, Validation & Risk Modules (`sim/`, `scripts/validate.py`):** Pure-NumPy 1-D finite-volume transient roof conduction (`sim/engine.py`), offline-cached Open-Meteo historical weather (`sim/weather.py`, `data_cache/`), LBNL Satyam validation harness (`scripts/validate.py`), and `10,000`-trial Monte Carlo analysis (`sim/montecarlo.py`). Experimental pages (`lab`, `risk`, `ask`, `evidence`) are gated behind `features.*: false` in `config/settings.yaml`.
 
-Place the two third-party source PDFs in `data/` using these exact file names before running ingestion (they are excluded from git via `.gitignore`, belong to their respective authors/publishers, and are credited under [Related Work](#related-work)):
+## Get the Data
+
+Place the two third-party source PDFs in `data/` using these exact file names before running ingestion (excluded from git via `.gitignore`, owned by their authors/publishers, and credited under [Related Work](#related-work)):
 
 - **`data/Cool-Roof-Handbook.pdf`** — NDMA *"House Owners' Guide to Alternate Roof Cooling Solutions"*  
   Download URL: https://nsdma.nagaland.gov.in/sites/default/files/2021-06/Cool-Roof-Handbook.pdf
@@ -34,54 +23,66 @@ Place the two third-party source PDFs in `data/` using these exact file names be
 ## Setup
 
 1. Create and activate a virtual environment, then install dependencies:
-   ```bash
+   ```powershell
    python -m venv .venv
    .venv\Scripts\activate
    pip install -r requirements.txt
    ```
-2. Create a `.env` file (never commit it) with your Gemini API key:
+2. Create a `.env` file (never commit it; copy `.env.example`) with your Gemini API key:
    ```env
    GEMINI_API_KEY=your_api_key_here
    ```
-3. Confirm or customize the Gemini model and fallback models in `config/settings.yaml` (currently `gemini-3.5-flash-lite` with `gemini-3.8-flash` and `gemini-3.6-flash` fallbacks).
-4. Ingest the PDFs into ChromaDB:
-   ```bash
+3. Confirm Gemini models and feature flags in `config/settings.yaml` (currently `gemini-3.5-flash-lite` with `gemini-3.8-flash` and `gemini-3.6-flash` fallbacks; `features.lab/risk/ask/evidence: false`).
+4. Ingest both PDFs into local ChromaDB:
+   ```powershell
    python -m rag.ingest
    ```
-5. Run unit tests:
-   ```bash
-   pytest
-   ```
-6. Launch the Streamlit app:
-   ```bash
-   streamlit run app.py
-   ```
-7. Optional — batch-check local roof photos (place `.jpg`/`.jpeg`/`.png` files in `photos_test/`, wait 4s between calls):
-   ```bash
-   python scripts/photo_check.py
-   ```
+
+## Run & Verification Commands
+
+- **Launch the Streamlit web app:**
+  ```powershell
+  streamlit run app.py
+  ```
+- **Run the test suite:**
+  ```powershell
+  pytest
+  ```
+- **Run the Phase B standalone physics demo (uses clearly labelled DEMO-ONLY placeholders, not real material values):**
+  ```powershell
+  python scripts/sim_demo.py
+  ```
+- **Run Phase C validation against `data/1026804.pdf` (requires verified values in `config/layers.yaml`; otherwise stops cleanly and updates `reports/validation_report.md`):**
+  ```powershell
+  python scripts/validate.py
+  ```
+- **Optional — batch-check local roof photos (place `.jpg`/`.jpeg`/`.png` files in `photos_test/`, waits 4s between Gemini calls):**
+  ```powershell
+  python scripts/photo_check.py
+  ```
 
 ## Related Work
 
-This project builds on and credits the following foundational resources and tools:
+This project builds on and credits the following foundational resources:
 
-- **NDMA Cool Roof Handbook & TARU** — *"House Owners' Guide to Alternate Roof Cooling Solutions"* (`data/Cool-Roof-Handbook.pdf`), developed with TARU Leading Edge / NDMA, providing accessible guidance, pros/cons, costs, lifespans, and climate-zone suitability across traditional and modern roof cooling options.
-- **LBNL / IIIT Hyderabad Field Study** — (`data/1026804.pdf`), providing measured energy-saving field study results for cool roofs in India.
-- **Open-Meteo Historical Weather API** — Weather data (ERA5 / ERA5-Land reanalysis and national weather services) used in `sim/weather.py` is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) with credit to Open-Meteo and upstream data providers (cached locally under `data_cache/`, no API key required).
-- **IIIT Hyderabad Cool Roof Calculator** — An established web-based cool-roof calculator (c. 2010; current online availability not verified) for estimating cool-roof impacts in Indian buildings.
-- **Other Cool-Roof Tools** — Including city-level heat action plan calculators and municipal cool-roof portals.
+- **NDMA Cool Roof Handbook & TARU Leading Edge (2021)** — *"House Owners' Guide to Alternate Roof Cooling Solutions"* (`data/Cool-Roof-Handbook.pdf`), providing cost bounds, lifespans, qualitative effectiveness ratings, climate-zone guidance, and safety warnings.
+- **LBNL / IIIT Hyderabad Field Study** — (`data/1026804.pdf`), providing Satyam Learning Center (Hyderabad, 2006) monitored temperature/heat-flux data and commercial AC energy-saving estimates for cool-roof paint.
+- **Open-Meteo Historical Weather API** — Weather data (ECMWF ERA5 / ERA5-Land reanalysis and national weather services) used in `sim/weather.py` is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) with credit to Open-Meteo and upstream data providers (cached under `data_cache/`, no API key required).
+- **IIIT Hyderabad Cool Roof Calculator** — Web-based cool-roof calculator (c. 2010; current online availability not verified).
+- **Other Cool-Roof Tools** — Municipal heat action plan portals and commercial building calculators.
 
 ### How Chhat Thandi Differs
 
-Unlike city-scale portals or commercial building simulators, **Chhat Thandi** is designed specifically to be:
-1. **House-level:** Tailored to individual household roof types (RCC flat, sloping, tin, thatch), area, cooling appliances, and monthly bills.
-2. **Low-cost:** Evaluates options against a household's stated budget (`fits` / `may fit` / `over_budget`) and highlights structural/application constraints up front.
-3. **Traditional-materials-first:** Surfaces low-cost and traditional Indian cooling options (such as lime concrete, mud phuska, broken china mosaic, thatch shading, and reflective coatings) alongside modern paints.
-4. **Hindi-first:** Explains retrieved guidance, safety warnings, and calculator outputs in simple, everyday Hindi for homeowners.
+1. **House-level:** Tailored to individual household roof types (`RCC flat`, `sloping`, `tin`, `thatch`), roof area, cooling appliances, and electricity tariff.
+2. **Low-cost:** Evaluates options against household budget (`fits` / `may fit` / `over_budget`) and structural safety up front.
+3. **Traditional-materials-first:** Surfaces low-cost and traditional Indian cooling options (lime concrete, mud phuska, broken china mosaic, bamboo/thatch shading) alongside reflective coatings.
+4. **Hindi-first:** Presents guidance, safety boxes, and grounded AI explanations in simple everyday Hindi.
 
-## Limitations
+## Limitations & Current Gaps
 
-- **Source cost typo (`xps_sheets`, `broken_china_mosaic`):** The NDMA handbook prints `< Rs 150-200/sqft` for Extruded Polystyrene (XPS) Sheets and Broken China Mosaic; `config/materials.yaml` treats this likely typo as the range `Rs 150-200/sqft` (pending verification).
-- **Upper-limit-only options:** For `bamboo_thatch_screen` and `cool_roof_paint`, the handbook provides only an upper cost bound (`< Rs 100/sqft`), so `calc/savings.py` cannot confirm `"fits"` below `Rs 100/sqft` and marks them `"may fit"` with `"handbook gives only an upper cost limit"`.
-- **Climate zone not used for filtering & unverified roof compatibility:** Climate zone (`config/settings.yaml`: Composite per ECBC city table vs hot-and-dry in other sources) is not used for filtering because every option in `config/materials.yaml` lists both `HD` and `CM`. Non-heavy roof-type compatibility remains unverified; heavy (`weight_warning`) options are marked `not_recommended_without_structural_check` on `tin` and `thatch` roofs.
-- **Free-text question answers:** Free-text answers can be wrong or incomplete because the scope check (`is_question_in_scope`) is a language-model call and is not deterministic.
+- **Null physics layer library (`config/layers.yaml`):** All `20` material entries currently have `null` thermophysical/optical values so zero properties are guessed. Consequently, `reports/validation_report.md` is **`BLOCKED`**, `scripts/validate.py` stops cleanly naming missing values, and Lab simulation options remain disabled until published values are populated and validated.
+- **Source cost typo (`xps_sheets`, `broken_china_mosaic`):** The NDMA handbook prints `< Rs 150-200/sqft`; `config/materials.yaml` treats this likely typo as the range `Rs 150-200/sqft` pending verification.
+- **Upper-limit-only options:** `bamboo_thatch_screen` and `cool_roof_paint` have only an upper cost bound (`< Rs 100/sqft`), so `calc/savings.py` marks them `"may fit"` with `"handbook gives only an upper cost limit"`.
+- **Unfiltered climate zone & compatibility:** Climate zone (`config/settings.yaml`: Composite per ECBC vs hot-and-dry in some studies) is not used for filtering because every option in `config/materials.yaml` lists both `HD` and `CM`. Non-heavy roof compatibility is unverified.
+- **1-D physics & LBNL study limits:** `sim/engine.py` models 1-D conduction only (no 2-D bridges, shading, air cavities, moisture, or mist evaporation) using ERA5 gridded weather rather than site sensors. Measured electricity savings apply solely to cool roof paint in Hyderabad AC office buildings, not fan/cooler homes.
+- **Retrieval & status snapshot notes:** Three test queries (`OFF-21`, `REL-29`, `OFF-30`) remain documented `xfail` cases in `tests/retrieval_cases.yaml`. `PROJECT_STATUS.md` reflects an earlier pre-Phase-A audit snapshot and has not yet been re-audited for Phases A–G.

@@ -1,24 +1,132 @@
-"""Feature-gated Evidence page (registered only when features.evidence is true)."""
+"""Feature-gated Evidence, Validation, Data Sources & Limits page (app_pages/evidence.py)."""
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
 import streamlit as st
 
-from ui.components import card, empty_state, section_header
-from ui.state import LANG_SESSION_KEY, get_roof_profile, is_feature_enabled
+from sim.layers import DEFAULT_LAYERS_PATH, REQUIRED_OUTER_SURFACE_PROPERTIES, REQUIRED_THERMAL_PROPERTIES, load_layers
+from ui.components import badge, card, empty_state, section_header, warning_callout
+from ui.lab_logic import DEFAULT_VALIDATION_REPORT_PATH, parse_validation_verdict
+import ui.state as ui_state
+from ui.state import LANG_SESSION_KEY
 from ui.strings import get_strings
 
+BASE_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_VALIDATION_PLOT_PATH = BASE_DIR / "reports" / "validation_plot.png"
 
-if not is_feature_enabled("evidence"):
-    st.stop()
 
-lang = st.session_state.get(LANG_SESSION_KEY, "hi")
-s = get_strings(lang)
+def summarize_evidence_state(
+    *,
+    report_path: Path = DEFAULT_VALIDATION_REPORT_PATH,
+    plot_path: Path = DEFAULT_VALIDATION_PLOT_PATH,
+    layers_path: Path = DEFAULT_LAYERS_PATH,
+) -> dict[str, Any]:
+    """Read live validation report, plot availability, and layers.yaml sourcing status."""
+    val_passed, verdict_text = parse_validation_verdict(report_path)
+    report_md = report_path.read_text(encoding="utf-8") if report_path.exists() else ""
 
-with card(key="evidence_shell"):
-    section_header(s["nav_evidence"], icon=":material/fact_check:")
-    profile = get_roof_profile()
-    if profile is None:
-        empty_state(s["profile_empty_note"])
-    else:
-        st.markdown(f"- {profile.roof_type}, {profile.area_sqft} sqft")
+    layers_map = load_layers(layers_path)
+    sourced_sources: list[str] = []
+    null_layers: list[str] = []
+
+    for lid, layer in layers_map.items():
+        needed = list(REQUIRED_THERMAL_PROPERTIES) + list(REQUIRED_OUTER_SURFACE_PROPERTIES)
+        has_null = any(getattr(layer, p) is None for p in needed[:4])
+        src_ok = bool(layer.source and layer.source.strip())
+        conf = (layer.confidence or "").strip().lower()
+        if not has_null and src_ok and conf not in ("", "unverified", "demo"):
+            sourced_sources.append(f"`{lid}` ({layer.source})")
+        else:
+            null_layers.append(lid)
+
+    return {
+        "validation_passed": val_passed,
+        "verdict_text": verdict_text,
+        "is_blocked": "blocked" in verdict_text.lower() or "missing" in verdict_text.lower(),
+        "is_does_not": "does not" in verdict_text.lower(),
+        "report_md": report_md,
+        "plot_exists": plot_path.exists(),
+        "plot_path": plot_path,
+        "total_layers": len(layers_map),
+        "sourced_count": len(sourced_sources),
+        "null_count": len(null_layers),
+        "sourced_sources": sourced_sources,
+    }
+
+
+def render_evidence_page(
+    *,
+    report_path: Path = DEFAULT_VALIDATION_REPORT_PATH,
+    plot_path: Path = DEFAULT_VALIDATION_PLOT_PATH,
+    layers_path: Path = DEFAULT_LAYERS_PATH,
+) -> None:
+    if not ui_state.is_feature_enabled("evidence"):
+        st.stop()
+
+    lang = st.session_state.get(LANG_SESSION_KEY, "hi")
+    s = get_strings(lang)
+
+    section_header(s["evidence_title"], icon=":material/fact_check:", caption=s["evidence_subtitle"])
+
+    ev = summarize_evidence_state(
+        report_path=report_path,
+        plot_path=plot_path,
+        layers_path=layers_path,
+    )
+
+    with card(key="evidence_validation_card"):
+        section_header(s["evidence_val_title"], icon=":material/science:")
+        if ev["validation_passed"]:
+            badge(s["evidence_badge_pass"], icon=":material/verified:", color="green")
+        elif ev["is_blocked"]:
+            badge(s["evidence_badge_blocked"], icon=":material/block:", color="orange")
+        else:
+            badge(s["evidence_badge_failed"], icon=":material/error:", color="red")
+
+        st.markdown(f"**{ev['verdict_text']}**")
+
+        if ev["report_md"]:
+            st.markdown(ev["report_md"])
+        else:
+            empty_state(ev["verdict_text"])
+
+        if ev["plot_exists"]:
+            st.image(str(ev["plot_path"]), caption=s["evidence_plot_caption"])
+
+    with card(key="evidence_sources_card"):
+        section_header(s["evidence_sources_title"], icon=":material/menu_book:")
+        st.markdown("\n".join(f"- {item}" for item in s["about_sources_items"]))
+        st.markdown(
+            "- **NDMA / `config/materials.yaml`:** 16 cool-roof cost, lifespan, safety, and qualitative effectiveness entries."
+        )
+        st.markdown(
+            f"- **{s['evidence_layers_summary'].format(sourced=ev['sourced_count'], total=ev['total_layers'], null_count=ev['null_count'])}**"
+        )
+        if ev["sourced_sources"]:
+            st.markdown("\n".join(f"  - {item}" for item in ev["sourced_sources"]))
+
+    with card(key="evidence_does_card"):
+        section_header(s["evidence_does_title"], icon=":material/check_circle:")
+        st.markdown("\n".join(f"- {item}" for item in s["evidence_does_items"]))
+
+    warning_callout(
+        s["evidence_does_not_title"],
+        s["evidence_does_not_items"],
+        key="evidence_does_not_box",
+        icon=":material/rule:",
+    )
+
+    with card(key="evidence_pages_status_card"):
+        section_header(s["evidence_pages_title"], icon=":material/table_chart:")
+        cols = s["evidence_page_cols"]
+        df = pd.DataFrame(s["evidence_page_rows"], columns=list(cols))
+        st.dataframe(df, width="stretch", hide_index=True)
+
+    st.caption(s["footer"])
+
+
+render_evidence_page()
