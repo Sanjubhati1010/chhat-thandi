@@ -9,7 +9,13 @@ import pytest
 import yaml
 
 import rag.retrieve as rag_retrieve
-from rag.retrieve import LLM_UNAVAILABLE_HI, has_energy_saving_word, load_settings, retrieve
+from rag.retrieve import (
+    ALIAS_UNVERIFIED_NOTE_HI,
+    LLM_UNAVAILABLE_HI,
+    has_energy_saving_word,
+    load_settings,
+    retrieve,
+)
 
 
 CASES_PATH = Path(__file__).resolve().parent / "retrieval_cases.yaml"
@@ -43,6 +49,7 @@ _RECORDED_LLM_SCOPE_DECISIONS: dict[str, bool] = {
     "छत पर डिश एंटीना कहां लगाएं": False,
     "छत का नक्शा कैसे बनवाएं": False,
     "पेंट की बाल्टी का दाम क्या है": True,
+    "मटके में ठंडा पानी कैसे रखें": False,
     "बांस की सीढ़ी कितने रुपये की मिलती है": False,
 }
 
@@ -120,12 +127,29 @@ def test_retrieval_v3_decision_order_and_fail_closed(monkeypatch):
     assert out_regex["no_relevant_result"] is True
     assert out_regex["matched_by"] == "out_of_scope_regex"
 
-    # (b) Alias match skips both embedding search and LLM scope check
+    # (b) Alias match skips embedding search; runs LLM scope check when enabled
     monkeypatch.setattr(rag_retrieve, "_get_embed_model", _fail_if_called)
+    monkeypatch.setattr(rag_retrieve, "is_question_in_scope", lambda q: True)
     out_alias = retrieve("  MUD PHUSKA!! ka kharcha? ", top_k=3)
     assert out_alias["no_relevant_result"] is False
     assert out_alias["matched_by"] == "alias"
+    assert out_alias["alias_scope_unverified"] is False
+    assert out_alias["alias_unverified_note"] is None
     assert out_alias["results"][0]["option_id"] == "mud_phuska"
+
+    # (b2) Alias match rejected when LLM scope check returns False (e.g. non-roof context)
+    monkeypatch.setattr(rag_retrieve, "is_question_in_scope", lambda q: False)
+    out_alias_no = retrieve("मटके में ठंडा पानी कैसे रखें", top_k=3)
+    assert out_alias_no["no_relevant_result"] is True
+    assert out_alias_no["matched_by"] == "llm_out_of_scope"
+
+    # (b3) Alias match kept accepted with notice when LLM scope check is unavailable (None)
+    monkeypatch.setattr(rag_retrieve, "is_question_in_scope", lambda q: None)
+    out_alias_unavail = retrieve("mud phuska ka kharcha", top_k=3)
+    assert out_alias_unavail["no_relevant_result"] is False
+    assert out_alias_unavail["matched_by"] == "alias"
+    assert out_alias_unavail["alias_scope_unverified"] is True
+    assert out_alias_unavail["alias_unverified_note"] == ALIAS_UNVERIFIED_NOTE_HI
 
     # (c) Missing anchor rejects without calling LLM scope check
     out_no_anchor = retrieve("cement ki bori ka rate", top_k=3)

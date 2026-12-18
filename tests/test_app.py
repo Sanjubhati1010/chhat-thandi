@@ -205,3 +205,40 @@ def test_app_anchored_question_llm_429_shows_unavailable_msg_and_keeps_table_saf
         for w in at.warning
     )
     assert "छत पर पानी की टंकी का रेट" not in llm_client._SCOPE_CACHE
+
+
+@pytest.mark.skipif(
+    not _is_chroma_ingested(),
+    reason="chroma_db has not been ingested; run 'python -m rag.ingest' first",
+)
+def test_app_alias_match_on_llm_429_stays_accepted_with_notice(monkeypatch):
+    st.cache_data.clear()
+    llm_client._SCOPE_CACHE.clear()
+    monkeypatch.setenv("GEMINI_API_KEY", "test-secret-key-999")
+    monkeypatch.setattr(llm_client.time, "sleep", lambda s: None)
+
+    def _fail_429(*args, **kwargs):
+        raise errors.APIError(429, {"error": {"message": "Rate limited"}})
+
+    monkeypatch.setattr(
+        llm_client.genai,
+        "Client",
+        lambda api_key: SimpleNamespace(models=SimpleNamespace(generate_content=_fail_429)),
+    )
+
+    at = AppTest.from_file(APP_PATH, default_timeout=120)
+    at.run()
+    at.number_input[0].set_value(310.0).run()
+    at.number_input[3].set_value(7.0).run()
+    at.text_input[0].set_value("mud phuska ka kharcha").run()
+    at.button[0].click().run()
+
+    assert len(at.exception) == 0
+    assert any(
+        "यह जवाब सिर्फ नाम के मिलान पर आधारित है" in box.value
+        for box in at.info
+    )
+    assert any(
+        "स्रोत: Cool-Roof-Handbook.pdf" in m.value
+        for m in at.markdown
+    )

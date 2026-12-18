@@ -287,7 +287,6 @@ cases:
   - id: OFF-31
     query: "मटके में ठंडा पानी कैसे रखें"
     expected: reject
-    xfail_reason: "Deterministic Devanagari alias 'मटके' matches inverted_earthen_pots before LLM scope check"
 
   - id: OFF-32
     query: "बांस की सीढ़ी कितने रुपये की मिलती है"

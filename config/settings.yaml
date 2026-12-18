@@ -21,10 +21,8 @@ retrieval:
   min_relevance_score: 0.30
 
 location:
-  # TODO (unverified): Do not hardcode Rajasthan climate-zone defaults.
-  # The NDMA handbook map shows Rajasthan as mostly Hot & Dry (HD) with some Composite (CM).
-  # Confirm the specific city/district zone (e.g. Jaipur) before enforcing zone filtering.
-  climate_zone: null
+  climate_zone: "Composite per ECBC city table; many studies call Jaipur hot-and-dry (sources disagree)"
+  note: "No option is filtered by zone because every option in materials.yaml lists both HD and CM. Verified by script."
 
 sources:
   handbook_pdf: "data/Cool-Roof-Handbook.pdf"
