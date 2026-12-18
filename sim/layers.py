@@ -95,6 +95,7 @@ class MaterialLayer:
     thermal_emittance: float | None = None
     source: str | None = None
     confidence: str | None = None
+    needed_for: str | None = None
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> "MaterialLayer":
@@ -114,6 +115,7 @@ class MaterialLayer:
             thermal_emittance=None if raw["thermal_emittance"] is None else float(raw["thermal_emittance"]),
             source=None if raw["source"] is None else str(raw["source"]),
             confidence=None if raw["confidence"] is None else str(raw["confidence"]),
+            needed_for=None if raw.get("needed_for") is None else str(raw["needed_for"]),
         )
 
 

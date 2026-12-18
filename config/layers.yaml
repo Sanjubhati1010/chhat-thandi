@@ -1,12 +1,14 @@
-# Thermophysical & optical roof layer library for Chhat Thandi physics engine (Phase B).
+# Thermophysical & optical roof layer library for Chhat Thandi physics engine.
 #
-# STRICT RULE: Never invent a material property. Any property not yet populated from a
-# verified reference must remain null. sim/engine.py refuses to run any assembly layer
-# that has a needed null property, raising an error naming that property.
+# STRICT RULE: All numeric properties start as null and must be populated only from
+# verified published sources (e.g., IS 3792 / ECBC / ASHRAE Handbook / ASTM E903 / ECBC).
+# sim/engine.py and scripts/validate.py refuse to simulate any layer whose required
+# properties remain null and will list the exact missing values needed.
 
 layers:
-  - id: "rcc_slab"
-    name: "Reinforced Cement Concrete (RCC) slab"
+  # --- Baseline structural & coating layers for validation and Rajasthan roofs ---
+  - id: "bare_concrete_slab"
+    name: "Bare Reinforced Cement Concrete (RCC) roof slab"
     thickness_m: null
     conductivity_W_mK: null
     density_kg_m3: null
@@ -15,9 +17,83 @@ layers:
     thermal_emittance: null
     source: null
     confidence: "unverified"
+    needed_for: "Phase I validation (Satyam bare concrete, 6 in reported on 1026804.pdf p.24; reflectance ~0.30 reported on p.7, thermal k/rho/cp/emittance from published concrete data) & Rajasthan baseline RCC roof"
+
+  - id: "white_cool_coating"
+    name: "High-albedo White Cool Roof Coating layer"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+    needed_for: "Phase II West & Phase III West/East validation (aged reflectance ~0.70 reported on 1026804.pdf p.7-8; dry film thickness, k, rho, cp, thermal_emittance from published elastomeric/acrylic specs)"
+
+  - id: "black_roof_coating"
+    name: "Low-albedo Black Roof Coating layer"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+    needed_for: "Phase II East validation (reflectance 0.10-0.12 reported on 1026804.pdf p.6, 8, 29; film thickness, k, rho, cp, thermal_emittance from published black coating specs)"
+
+  - id: "under_slab_insulation"
+    name: "Under-slab Roof Insulation layer (unspecified material in 1026804.pdf)"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+    needed_for: "Satyam Learning Center roof stack below concrete slab (1026804.pdf p.25, 27 notes insulation under roof above plenum without giving material/thickness/R-value; may calibrate R-value only on Phase I)"
+
+  # --- All 16 options from config/materials.yaml ---
+  - id: "bamboo_thatch_screen"
+    name: "Bamboo, Thatch & Palm Leaves Roof Screen"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+    needed_for: "Physics modeling of shade-screen roof option (note: ventilated air gap also requires shade transmittance model beyond solid 1-D slab)"
+
+  - id: "green_net_shading"
+    name: "Green Net Shading"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+    needed_for: "Physics modeling of shade-net roof option (requires solar shading transmittance fraction / optical-convective screen model)"
+
+  - id: "roof_mist_cooling"
+    name: "Roof Mist Cooling"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+    needed_for: "Evaporative roof option (not representable by dry 1-D conduction alone without latent mass-transfer boundary)"
 
   - id: "cool_roof_paint"
-    name: "High-albedo Cool Roof Coating"
+    name: "Cool Roof Paint"
     thickness_m: null
     conductivity_W_mK: null
     density_kg_m3: null
@@ -26,9 +102,82 @@ layers:
     thermal_emittance: null
     source: null
     confidence: "unverified"
+    needed_for: "Simulating homeowner cool roof paint option over concrete/tin substrate in Rajasthan"
+
+  - id: "gravel_roof"
+    name: "Gravel Roof (Tar and Gravel / Built-Up Roofing)"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+    needed_for: "Simulating ballast gravel + bitumen built-up roof layer in Rajasthan"
+
+  - id: "modified_bitumen_membrane"
+    name: "Modified Bitumen Membrane"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+    needed_for: "Simulating modified bitumen waterproofing membrane over RCC roof"
+
+  - id: "thermoplastic_membrane"
+    name: "Thermoplastic Membrane (TPO/PVC cool membrane)"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+    needed_for: "Simulating reflective TPO/PVC membrane over RCC or low-slope roof"
+
+  - id: "heat_insulation_tiles"
+    name: "Heat Insulation Tiles"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+    needed_for: "Simulating solar-reflective / ceramic insulation roof tiles over RCC slab"
+
+  - id: "hollow_tiles"
+    name: "Hollow Terracotta / Concrete Tiles"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+    needed_for: "Simulating effective conductivity and thermal mass of hollow clay/concrete tiles on RCC slab"
+
+  - id: "inverted_earthen_pots"
+    name: "Inverted Earthen Pots (Matka method)"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+    needed_for: "Simulating traditional matka + mortar layer equivalent thermal resistance/mass on RCC roof"
 
   - id: "mud_phuska"
-    name: "Mud Phuska insulating earth layer"
+    name: "Mud Phuska"
     thickness_m: null
     conductivity_W_mK: null
     density_kg_m3: null
@@ -37,31 +186,10 @@ layers:
     thermal_emittance: null
     source: null
     confidence: "unverified"
-
-  - id: "brick_tile_cover"
-    name: "Burnt clay brick tile wearing course"
-    thickness_m: null
-    conductivity_W_mK: null
-    density_kg_m3: null
-    specific_heat_J_kgK: null
-    solar_reflectance: null
-    thermal_emittance: null
-    source: null
-    confidence: "unverified"
-
-  - id: "lime_concrete"
-    name: "Lime concrete (Chuna) waterproofing & insulation"
-    thickness_m: null
-    conductivity_W_mK: null
-    density_kg_m3: null
-    specific_heat_J_kgK: null
-    solar_reflectance: null
-    thermal_emittance: null
-    source: null
-    confidence: "unverified"
+    needed_for: "Simulating traditional soil/straw mud phuska insulation + brick-tile topping in Rajasthan"
 
   - id: "xps_sheets"
-    name: "Extruded Polystyrene (XPS) insulation board"
+    name: "Extruded Polystyrene (XPS) Sheets"
     thickness_m: null
     conductivity_W_mK: null
     density_kg_m3: null
@@ -70,9 +198,22 @@ layers:
     thermal_emittance: null
     source: null
     confidence: "unverified"
+    needed_for: "Simulating XPS insulation layer inside an over-deck or inverted roof stack"
+
+  - id: "lime_concrete"
+    name: "Lime Concrete (Chuna)"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+    needed_for: "Simulating traditional lime concrete weathering course over RCC slab"
 
   - id: "broken_china_mosaic"
-    name: "Broken China Mosaic glazed tile finish"
+    name: "Broken China Mosaic"
     thickness_m: null
     conductivity_W_mK: null
     density_kg_m3: null
@@ -81,9 +222,10 @@ layers:
     thermal_emittance: null
     source: null
     confidence: "unverified"
+    needed_for: "Simulating glazed broken ceramic tile mosaic layer over concrete/mortar bed"
 
-  - id: "tin_metal_sheet"
-    name: "Corrugated galvanized iron / metal roof sheet"
+  - id: "thermocrete"
+    name: "Thermocrete Insulation"
     thickness_m: null
     conductivity_W_mK: null
     density_kg_m3: null
@@ -92,9 +234,10 @@ layers:
     thermal_emittance: null
     source: null
     confidence: "unverified"
+    needed_for: "Simulating lightweight aerated / foamed concrete insulation screed"
 
-  - id: "bamboo_thatch_screen"
-    name: "Bamboo / thatch shading canopy"
+  - id: "cellulose_fibre"
+    name: "Cellulose Fibre Insulation"
     thickness_m: null
     conductivity_W_mK: null
     density_kg_m3: null
@@ -103,3 +246,4 @@ layers:
     thermal_emittance: null
     source: null
     confidence: "unverified"
+    needed_for: "Simulating cellulose fibre thermal insulation layer in roof assembly"

@@ -1,0 +1,127 @@
+# Ground-truth field validation dataset extracted from data/1026804.pdf
+# (LBNL / IIIT Hyderabad field study: Satyam Learning Center, Hyderabad, 2006).
+#
+# Metric scope: Every surface temperature and heat-flux value below is a
+# WHOLE-PHASE MAXIMUM over the full monitoring phase, NOT a single-day peak or mean.
+
+site:
+  name: "Satyam Learning Center (SLC)"
+  city: "Hyderabad, India"
+  year: 2006
+  roof_area_m2_each: 700
+  buildings: ["west", "east"]
+  # Exact campus coordinates are NOT stated in data/1026804.pdf.
+  # Attachment 3 (PDF p.79 / report p.72) gives the 1-km urban modeling bounding box:
+  # 78.3 E - 78.6 E, 17.23 N - 17.56 N. Center used when gridded Open-Meteo archive is fetched:
+  representative_lat: 17.395
+  representative_lon: 78.450
+  lat_range_in_pdf: [17.23, 17.56]
+  lon_range_in_pdf: [78.30, 78.60]
+  coordinates_source_page: "data/1026804.pdf (PDF p.79 / report p.72); campus exact lat/lon NOT reported"
+  weather_source_note: "Open-Meteo ERA5/ERA5-Land gridded reanalysis (not on-site pyranometer/weather tower)"
+
+construction_found_in_pdf:
+  structure: "G+1 concrete and brick beam-column buildings facing E-W"
+  concrete_slab_thickness_in: 6
+  concrete_slab_thickness_m: 0.1524
+  flooring_thickness_in: 3
+  flooring_thickness_note: "Report states 'thickness of the slab is 6\" and it has 3\" thick flooring' without clarifying roof vs floor topping or thermal properties"
+  plenum_height_ft: 3
+  false_ceiling: "gypsum board"
+  underside_insulation: "Roof insulation attached to underside of concrete roof slab; thickness, material, and R-value NOT reported"
+  heat_flux_sensor_location: "Campbell Scientific HFT3-L placed between bottom surface of concrete roof slab and top of underside roof insulation, positive downward"
+  plenum_temperature_range_C: [20.0, 30.0]
+  indoor_schedule_note: "Hourly indoor/plenum setpoints NOT tabulated in text (monitored 9AM-5PM weekdays reported in Table 2 energy analysis)"
+  citations:
+    - "data/1026804.pdf PDF p.14-15 / report p.7-8 (Table 1 & Table 2)"
+    - "data/1026804.pdf PDF p.31-32 / report p.24-25 (Attachment 2 A2.1 & Table 6)"
+    - "data/1026804.pdf PDF p.34 / report p.27 (Section 2.2.3 & 2.2.6)"
+    - "data/1026804.pdf PDF p.50 / report p.43 (Figure 17 text summary)"
+
+unknown_parameters_for_phase_1_calibration_only:
+  - "Effective inner boundary resistance / under-slab insulation R_ins [m^2*K/W]"
+  - "Effective plenum/indoor air boundary temperature T_in [C]"
+  - "Effective slab thermal properties if distinct from published concrete values"
+
+phases:
+  phase_1:
+    label: "Phase I Pre-coating (bare concrete)"
+    start_date: "2006-01-16"
+    end_date: "2006-03-22"
+    metric_scope: "whole_phase_maximum"
+    role: "calibration"
+    source_pages: "PDF p.14-15 / report p.7-8 (Table 1 & Table 2)"
+    pdf_weather_summary_9am_5pm:
+      avg_outdoor_air_temp_C: 29.1
+      avg_solar_radiation_W_m2: 653.0
+    buildings:
+      west:
+        surface_state: "bare_concrete"
+        layer_ids: ["bare_concrete_slab"]
+        reported_reflectance: 0.30
+        max_surface_temp_C: 54.7
+        peak_ceiling_flux_W_m2: 12.8
+        avg_daytime_9_to_5_flux_W_m2: 2.2
+      east:
+        surface_state: "bare_concrete"
+        layer_ids: ["bare_concrete_slab"]
+        reported_reflectance: 0.30
+        max_surface_temp_C: 54.7
+        peak_ceiling_flux_W_m2: 11.0
+        avg_daytime_9_to_5_flux_W_m2: 2.8
+
+  phase_2:
+    label: "Phase II Post-coating (West white aged 0.70, East black 0.10-0.12)"
+    start_date: "2006-03-27"
+    end_date: "2006-07-22"
+    metric_scope: "whole_phase_maximum"
+    role: "blind_validation"
+    source_pages: "PDF p.13-15, 36 / report p.6-8, 29 (Table 1, Table 2, Section 4.3 & Attachment 2)"
+    black_vs_white_max_surface_temp_diff_C: 30.1
+    pdf_weather_summary_9am_5pm:
+      avg_outdoor_air_temp_C: 32.4
+      avg_solar_radiation_W_m2: 643.0
+    buildings:
+      west:
+        surface_state: "white_cool_coating"
+        layer_ids: ["white_cool_coating", "bare_concrete_slab"]
+        reported_reflectance: 0.70
+        fresh_reflectance_note: "0.80 fresh (p.7-8), aged 0.70 used for phase validation"
+        max_surface_temp_C: 41.2
+        peak_ceiling_flux_W_m2: 12.6
+        avg_daytime_9_to_5_flux_W_m2: 3.6
+      east:
+        surface_state: "black_roof_coating"
+        layer_ids: ["black_roof_coating", "bare_concrete_slab"]
+        reported_reflectance: 0.11
+        reported_reflectance_range: [0.10, 0.12]
+        reflectance_note: "Table 2 p.8 lists 0.10; Sections 4.3 (p.6) and A2.3 (p.29) list 0.12"
+        max_surface_temp_C: 71.3
+        peak_ceiling_flux_W_m2: 21.9
+        avg_daytime_9_to_5_flux_W_m2: 9.7
+
+  phase_3:
+    label: "Phase III Post-coating (both white 0.70)"
+    start_date: "2006-08-04"
+    end_date: "2006-12-16"
+    metric_scope: "whole_phase_maximum"
+    role: "blind_validation"
+    source_pages: "PDF p.14-15 / report p.7-8 (Table 1 & Table 2)"
+    pdf_weather_summary_9am_5pm:
+      avg_outdoor_air_temp_C: 27.2
+      avg_solar_radiation_W_m2: 529.0
+    buildings:
+      west:
+        surface_state: "white_cool_coating"
+        layer_ids: ["white_cool_coating", "bare_concrete_slab"]
+        reported_reflectance: 0.70
+        max_surface_temp_C: 38.3
+        peak_ceiling_flux_W_m2: 7.6
+        avg_daytime_9_to_5_flux_W_m2: 0.1
+      east:
+        surface_state: "white_cool_coating"
+        layer_ids: ["white_cool_coating", "bare_concrete_slab"]
+        reported_reflectance: 0.70
+        max_surface_temp_C: 39.6
+        peak_ceiling_flux_W_m2: 8.6
+        avg_daytime_9_to_5_flux_W_m2: 0.8

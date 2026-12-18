@@ -272,12 +272,20 @@ def test_d_mesh_and_timestep_convergence_table():
 
 def test_e_null_property_raises_named_error():
     """(e) Unverified null values in config/layers.yaml and single missing props raise named errors."""
+    import yaml
+
     layers_map = load_layers()
-    assert layers_map["rcc_slab"].conductivity_W_mK is None
+    materials = yaml.safe_load(Path("config/materials.yaml").read_text(encoding="utf-8"))["options"]
+    for opt in materials:
+        assert opt["id"] in layers_map, f"Missing {opt['id']} in config/layers.yaml"
+    for extra in ("bare_concrete_slab", "white_cool_coating", "black_roof_coating", "under_slab_insulation"):
+        assert extra in layers_map
+
+    assert layers_map["bare_concrete_slab"].conductivity_W_mK is None
     assert layers_map["cool_roof_paint"].solar_reflectance is None
 
     with pytest.raises(LayerPropertyError) as exc_info:
-        build_assembly(["rcc_slab"], validate=True)
+        build_assembly(["bare_concrete_slab"], validate=True)
     assert "thickness_m" in str(exc_info.value)
 
     # Verify each required property produces an error explicitly naming that property
