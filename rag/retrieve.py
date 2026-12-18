@@ -7,6 +7,7 @@ Usage:
 from __future__ import annotations
 
 import re
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SETTINGS_PATH = BASE_DIR / "config" / "settings.yaml"
 MATERIALS_PATH = BASE_DIR / "config" / "materials.yaml"
 NO_INFO_HI = "इस बारे में मेरे पास जानकारी नहीं है"
+LLM_UNAVAILABLE_HI = "अभी इस सवाल की जांच नहीं हो पा रही, कृपया थोड़ी देर बाद कोशिश करें"
+ALIAS_UNVERIFIED_NOTE_HI = "यह जवाब सिर्फ नाम के मिलान पर आधारित है"
 
 # Existing off-topic regexes (applied regardless of anchor presence)
 _OUT_OF_SCOPE_PATTERNS = (
@@ -217,6 +220,61 @@ def _get_anchor_words() -> tuple[str, ...]:
     return tuple(sorted(words))
 
 
+def _normalize_match_text(text: str) -> str:
+    """NFC-normalize, lowercase, and strip punctuation for deterministic alias matching."""
+    norm = unicodedata.normalize("NFC", text or "").lower()
+    norm = re.sub(r"[^a-z0-9\u0900-\u097f]+", " ", norm)
+    return re.sub(r"\s+", " ", norm).strip()
+
+
+def _has_devanagari(text: str) -> bool:
+    return bool(re.search(r"[\u0900-\u097f]", text))
+
+
+@lru_cache(maxsize=1)
+def _get_option_match_terms() -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """Return ((option_id, normalized_name_and_alias_terms), ...) from materials.yaml."""
+    if not MATERIALS_PATH.exists():
+        return ()
+    with MATERIALS_PATH.open("r", encoding="utf-8") as f:
+        mats = yaml.safe_load(f) or {}
+
+    entries: list[tuple[str, tuple[str, ...]]] = []
+    for opt in mats.get("options", []):
+        oid = str(opt.get("id") or "").strip()
+        if not oid:
+            continue
+        raw_terms = [opt.get("name_en"), opt.get("name_hi"), *(opt.get("aliases") or [])]
+        norm_terms: list[str] = []
+        for term in raw_terms:
+            norm = _normalize_match_text(str(term or ""))
+            if norm and norm not in norm_terms:
+                norm_terms.append(norm)
+        if norm_terms:
+            entries.append((oid, tuple(norm_terms)))
+    return tuple(entries)
+
+
+def match_options_by_alias(query: str) -> list[str]:
+    """Match normalized query against option names/aliases (Latin boundary; Devanagari substring)."""
+    norm_q = _normalize_match_text(query)
+    if not norm_q:
+        return []
+
+    matched_ids: list[str] = []
+    for oid, terms in _get_option_match_terms():
+        for term in terms:
+            if _has_devanagari(term):
+                if term in norm_q:
+                    matched_ids.append(oid)
+                    break
+            else:
+                if re.search(rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])", norm_q):
+                    matched_ids.append(oid)
+                    break
+    return matched_ids
+
+
 def has_energy_saving_word(query: str) -> bool:
     """Return True when query contains energy/electricity/saving words (word-boundary)."""
     q_low = (query or "").lower()
@@ -269,6 +327,28 @@ def _matches_off_topic_regex(query: str) -> bool:
     return any(re.search(pat, q_low) for pat in _OUT_OF_SCOPE_PATTERNS)
 
 
+def _reject_result(
+    query: str,
+    threshold: float,
+    matched_by: str,
+    *,
+    llm_unavailable: bool = False,
+    fallback_message: str = NO_INFO_HI,
+) -> dict[str, Any]:
+    return {
+        "query": query,
+        "no_relevant_result": True,
+        "best_score": 0.0,
+        "threshold": threshold,
+        "matched_by": matched_by,
+        "llm_unavailable": llm_unavailable,
+        "alias_scope_unverified": False,
+        "alias_unverified_note": None,
+        "fallback_message": fallback_message,
+        "results": [],
+    }
+
+
 def retrieve(
     query: str,
     top_k: int | None = None,
@@ -277,7 +357,7 @@ def retrieve(
     threshold: float | None = None,
     use_llm_scope_check: bool = True,
 ) -> dict[str, Any]:
-    """Query ChromaDB and return ranked chunks plus a no_relevant_result flag."""
+    """Query ChromaDB and return ranked chunks plus explicit match/rejection metadata."""
     settings = load_settings()
     k = top_k if top_k is not None else int(settings["retrieval"]["top_k"])
     min_score = (
@@ -287,25 +367,58 @@ def retrieve(
     )
 
     query_clean = (query or "").strip()
-    if not query_clean or _matches_off_topic_regex(query_clean) or not _has_anchor_word(query_clean):
-        return {
-            "query": query_clean,
-            "no_relevant_result": True,
-            "best_score": 0.0,
-            "threshold": min_score,
-            "fallback_message": NO_INFO_HI,
-            "results": [],
-        }
 
-    if use_llm_scope_check and not is_question_in_scope(query_clean):
-        return {
-            "query": query_clean,
-            "no_relevant_result": True,
-            "best_score": 0.0,
-            "threshold": min_score,
-            "fallback_message": NO_INFO_HI,
-            "results": [],
-        }
+    # (a) Hard out-of-scope regex or empty query -> reject
+    if not query_clean or _matches_off_topic_regex(query_clean):
+        return _reject_result(
+            query_clean,
+            min_score,
+            "out_of_scope_regex" if query_clean else "empty",
+        )
+
+    # (b) Deterministic option name/alias match -> fetch via fetch_options_by_ids (skip embedding search)
+    #     Still verify via is_question_in_scope when LLM is available; on None keep alias match with notice.
+    alias_ids = match_options_by_alias(query_clean)
+    if alias_ids and chunk_type in (None, "cool_roof_option") and doc_type in (None, "ndma_handbook"):
+        alias_chunks = fetch_options_by_ids(alias_ids)
+        if alias_chunks:
+            alias_scope_unverified = False
+            if use_llm_scope_check:
+                scope_status = is_question_in_scope(query_clean)
+                if scope_status is False:
+                    return _reject_result(query_clean, min_score, "llm_out_of_scope")
+                if scope_status is None:
+                    alias_scope_unverified = True
+            return {
+                "query": query_clean,
+                "no_relevant_result": False,
+                "best_score": 1.0,
+                "threshold": min_score,
+                "matched_by": "alias",
+                "llm_unavailable": False,
+                "alias_scope_unverified": alias_scope_unverified,
+                "alias_unverified_note": ALIAS_UNVERIFIED_NOTE_HI if alias_scope_unverified else None,
+                "fallback_message": None,
+                "results": alias_chunks[:k],
+            }
+
+    # (c) No anchor word -> reject
+    if not _has_anchor_word(query_clean):
+        return _reject_result(query_clean, min_score, "no_anchor")
+
+    # (d) Anchor present -> LLM scope check (fail-closed on 429/503/error; never fall back to keyword rule)
+    if use_llm_scope_check:
+        scope_status = is_question_in_scope(query_clean)
+        if scope_status is None:
+            return _reject_result(
+                query_clean,
+                min_score,
+                "llm_unavailable",
+                llm_unavailable=True,
+                fallback_message=LLM_UNAVAILABLE_HI,
+            )
+        if scope_status is False:
+            return _reject_result(query_clean, min_score, "llm_out_of_scope")
 
     effective_doc_type = (
         doc_type
@@ -359,6 +472,10 @@ def retrieve(
         "no_relevant_result": no_relevant,
         "best_score": best_score,
         "threshold": min_score,
+        "matched_by": "below_threshold" if no_relevant else "embedding",
+        "llm_unavailable": False,
+        "alias_scope_unverified": False,
+        "alias_unverified_note": None,
         "fallback_message": NO_INFO_HI if no_relevant else None,
         "results": results,
     }

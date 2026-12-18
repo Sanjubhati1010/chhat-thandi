@@ -392,8 +392,8 @@ def test_is_question_in_scope_fallback_on_429_does_not_cache(monkeypatch):
 
     monkeypatch.setattr(llm_client.genai, "Client", lambda api_key: SimpleNamespace(models=FakeModels()))
 
-    # On 429/503 exhaustion, falls back to True (keyword rule) and does NOT cache the failure
-    assert llm_client.is_question_in_scope("chhat par solar heater ka rate") is True
+    # On 429/503 exhaustion, returns None (fail-closed) and does NOT cache the failure
+    assert llm_client.is_question_in_scope("chhat par solar heater ka rate") is None
     assert "chhat par solar heater ka rate" not in llm_client._SCOPE_CACHE
 
     # Once recovered, same question calls Gemini again and caches NO -> False

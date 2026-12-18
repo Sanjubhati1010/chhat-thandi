@@ -13,6 +13,8 @@ import streamlit as st
 from calc.savings import FAN_COOLER_NO_SAVING, HEAVY_ROOF_STATUS, NO_SAVING_DATA, calculate_options
 from llm.client import describe_roof_photo, explain_recommendations
 from rag.retrieve import (
+    ALIAS_UNVERIFIED_NOTE_HI,
+    LLM_UNAVAILABLE_HI,
     NO_INFO_HI,
     _get_collection,
     _get_embed_model,
@@ -248,8 +250,13 @@ def _render_results(state: dict[str, Any]) -> None:
 
     # Explanation (cache only successes; offer 10s-cooldown retry on AI failure)
     st.subheader("सरल हिंदी में सलाह")
+    if state.get("alias_unverified_note"):
+        st.info(state["alias_unverified_note"])
     if no_relevant_result:
-        st.info(NO_INFO_HI)
+        if state.get("question_llm_unavailable"):
+            st.warning(state.get("free_text_fallback_msg") or LLM_UNAVAILABLE_HI)
+        else:
+            st.info(state.get("free_text_fallback_msg") or NO_INFO_HI)
     elif not state.get("explanation_failed"):
         st.markdown(state.get("explanation_text", ""))
     else:
@@ -455,13 +462,22 @@ def main() -> None:
 
                 question_clean = free_text_question.strip()
                 no_relevant_result = False
+                question_llm_unavailable = False
+                free_text_fallback_msg = NO_INFO_HI
+                alias_unverified_note: str | None = None
                 question_chunks: list[dict[str, Any]] = []
 
                 if question_clean:
                     q_out = retrieve(question_clean)
                     if q_out.get("no_relevant_result", True):
                         no_relevant_result = True
+                        question_llm_unavailable = bool(q_out.get("llm_unavailable", False))
+                        free_text_fallback_msg = q_out.get("fallback_message") or NO_INFO_HI
                     else:
+                        if q_out.get("alias_scope_unverified"):
+                            alias_unverified_note = (
+                                q_out.get("alias_unverified_note") or ALIAS_UNVERIFIED_NOTE_HI
+                            )
                         include_lbnl = _is_energy_or_study_question(question_clean)
                         for ch in q_out.get("results", []):
                             if ch.get("doc_type") == "lbnl_report" and not include_lbnl:
@@ -489,6 +505,9 @@ def main() -> None:
                     "calc_results": calc_results,
                     "merged_chunks": merged_chunks,
                     "no_relevant_result": no_relevant_result,
+                    "question_llm_unavailable": question_llm_unavailable,
+                    "free_text_fallback_msg": free_text_fallback_msg,
+                    "alias_unverified_note": alias_unverified_note,
                     "explanation_text": explanation_text,
                     "explanation_failed": explanation_failed,
                 }

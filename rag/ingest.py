@@ -150,7 +150,12 @@ def _load_materials_by_printed_page(materials_path: Path) -> dict[int, dict[str,
     return by_page
 
 
-def extract_handbook_chunks(handbook_path: Path, materials_path: Path) -> list[dict[str, Any]]:
+def extract_handbook_chunks(
+    handbook_path: Path,
+    materials_path: Path,
+    *,
+    include_aliases_in_text: bool = False,
+) -> list[dict[str, Any]]:
     """Extract and clean NDMA handbook: 1 chunk per cool-roof option + general guidance chunks."""
     doc = pymupdf.open(handbook_path)
     materials_by_page = _load_materials_by_printed_page(materials_path)
@@ -193,7 +198,7 @@ def extract_handbook_chunks(handbook_path: Path, materials_path: Path) -> list[d
         header_parts = [f"Cool Roof Option: {name_en}"]
         if name_hi:
             header_parts.append(f"Hindi Name: {name_hi}")
-        if aliases:
+        if include_aliases_in_text and aliases:
             header_parts.append(f"Aliases: {aliases}")
         if cost_raw:
             header_parts.append(f"Cost: {cost_raw}")
@@ -218,6 +223,7 @@ def extract_handbook_chunks(handbook_path: Path, materials_path: Path) -> list[d
                     "chunk_type": "cool_roof_option",
                     "option_id": opt_id,
                     "option_name": name_en,
+                    "aliases": aliases,
                     "printed_page": str(printed_page),
                     "pdf_page": int(pdf_page),
                 },
@@ -391,7 +397,7 @@ def extract_lbnl_chunks(lbnl_path: Path) -> list[dict[str, Any]]:
     return chunks
 
 
-def ingest_all() -> dict[str, Any]:
+def ingest_all(*, include_aliases_in_text: bool = False) -> dict[str, Any]:
     """Run full ingestion pipeline and persist embeddings into ChromaDB."""
     settings = load_settings()
     handbook_path = BASE_DIR / settings["sources"]["handbook_pdf"]
@@ -401,7 +407,11 @@ def ingest_all() -> dict[str, Any]:
     collection_name = settings["chroma"]["collection_name"]
     embed_model_name = settings["embeddings"]["model_name"]
 
-    handbook_chunks = extract_handbook_chunks(handbook_path, materials_path)
+    handbook_chunks = extract_handbook_chunks(
+        handbook_path,
+        materials_path,
+        include_aliases_in_text=include_aliases_in_text,
+    )
     lbnl_chunks = extract_lbnl_chunks(lbnl_path)
     all_chunks = handbook_chunks + lbnl_chunks
 

@@ -4,7 +4,7 @@ This is the ONLY module in the project that communicates with an LLM provider.
 Exposes strictly three public functions:
 - describe_roof_photo(image_bytes, mime_type) -> dict
 - explain_recommendations(user_inputs, calc_results, retrieved_chunks, no_relevant_result) -> str
-- is_question_in_scope(question) -> bool
+- is_question_in_scope(question) -> bool | None
 """
 
 from __future__ import annotations
@@ -507,11 +507,11 @@ def explain_recommendations(
     return _build_template_summary(user_inputs, calc_results, retrieved_chunks)
 
 
-def is_question_in_scope(question: str) -> bool:
+def is_question_in_scope(question: str) -> bool | None:
     """Check via Gemini (YES/NO) whether an anchored question is about roof cooling.
 
-    Caches successful YES/NO responses; on 429/503 or unparseable responses, does
-    not cache and falls back to True (preserving the caller's keyword gate result).
+    Returns True (YES), False (NO), or None when the LLM is unavailable/errored.
+    Caches only valid YES/NO answers; never caches None failures.
     """
     q_key = " ".join((question or "").strip().lower().split())
     if not q_key:
@@ -520,11 +520,24 @@ def is_question_in_scope(question: str) -> bool:
         return _SCOPE_CACHE[q_key]
 
     scope_prompt = (
-        "Is this question about keeping a house roof cool, roof materials, roof heat, "
-        "or electricity saving from roof cooling? Answer YES or NO.\n"
-        "Reply with strictly ONE word: YES or NO.\n"
-        "Examples of NO: solar panel, solar heater, geyser, ceiling fan, cement price, "
-        "garden, water tank, house map."
+        "Is this question about keeping a house roof cool, roof cooling materials, "
+        "roof heat, or electricity saving from roof cooling? Answer strictly ONE word: YES or NO.\n"
+        "Questions about maintenance, precautions, safety checks before installing, cost, "
+        "lifespan, or how to apply any roof-cooling option are YES.\n"
+        "Examples of YES:\n"
+        "- 'reflective coating lagane ka sahi tarika kya hai'\n"
+        "- 'cool roof lagane se pehle chhat par kya check karna zaroori hai'\n"
+        "- 'गर्मी से बचाव के लिए छत की देखभाल और सावधानी क्या रखें'\n"
+        "- 'bamboo shade ki umar aur kharch kitna hota hai'\n"
+        "- 'is chhat ki safai aur dekhbhal kaise karni chahiye'\n"
+        "- 'what safety precautions apply to roof cooling installations'\n"
+        "Examples of NO:\n"
+        "- 'mobile tower lagwane ke liye chhat kiraye par dena hai'\n"
+        "- 'ghar ki boundary wall par railing ka kharch'\n"
+        "- 'kitchen chimney lagwane ka rate kya hai'\n"
+        "- 'छत पर कूलर रखने का स्टैंड कितने का आता है'\n"
+        "- 'submersible water pump repair cost in Jaipur'\n"
+        "- 'chhat par badminton khelne ke liye lighting lagwani hai'"
     )
     raw_text = _call_gemini_with_retry(
         contents=f"Question: {question.strip()}",
@@ -532,7 +545,7 @@ def is_question_in_scope(question: str) -> bool:
         temperature=0.0,
     )
     if raw_text is None:
-        return True
+        return None
 
     tokens = re.findall(r"\b(YES|NO)\b", raw_text.strip().upper())
     if tokens and tokens[0] == "NO":
@@ -541,4 +554,4 @@ def is_question_in_scope(question: str) -> bool:
     if tokens and tokens[0] == "YES":
         _SCOPE_CACHE[q_key] = True
         return True
-    return True
+    return None

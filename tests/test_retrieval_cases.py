@@ -1,4 +1,4 @@
-"""Regression tests for retrieval accept/reject gate and option grounding."""
+"""Offline regression tests for retrieval v3 decision order, alias matching, and LLM scope gate."""
 
 from __future__ import annotations
 
@@ -8,11 +8,43 @@ import chromadb
 import pytest
 import yaml
 
-from rag.retrieve import has_energy_saving_word, load_settings, retrieve
+import rag.retrieve as rag_retrieve
+from rag.retrieve import LLM_UNAVAILABLE_HI, has_energy_saving_word, load_settings, retrieve
 
 
 CASES_PATH = Path(__file__).resolve().parent / "retrieval_cases.yaml"
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Recorded YES/NO outputs from Gemini is_question_in_scope for non-alias anchored queries
+# so pytest runs offline and fast without mocking away real LLM errors like OFF-21/OFF-30.
+_RECORDED_LLM_SCOPE_DECISIONS: dict[str, bool] = {
+    "barish mein chhat par paint kar sakte hain kya": True,
+    "which roof option is cheapest": True,
+    "how much AC energy does a white roof save in Hyderabad": True,
+    "tin ki chhat ko thanda kaise rakhein": True,
+    "chhat ki maintenance kaise karein": True,
+    "छत को ठंडा रखने के सस्ते तरीके": True,
+    "गर्मी में छत बहुत तपती है क्या करें": True,
+    "tin roof ko garmi mein thanda karne ka sasta upay": True,
+    "बांस और फूस की छत में क्या सावधानी रखनी चाहिए": True,
+    "टिन की छत को गर्मी में ठंडा कैसे करें": True,
+    "diwar par waterproof putty kaise lagayein": False,
+    "chhat ka naksha kaise banwayein": False,
+    "chhat par paani ki tanki ka rate": False,
+    "chhat par kapde sukhane ka stand": False,
+    "chhat par bagwani kaise karein": False,
+    "roof terrace garden plants price": True,
+    "tin shed wale godown ka kiraya kya hai": False,
+    "cool drink peene ke nuksan": False,
+    "paint ki dukan jaipur mein kahan hai": False,
+    "tile flooring bathroom design": False,
+    "छत पर पानी की टंकी का रेट": False,
+    "छत पर सोलर हीटर": False,
+    "छत पर डिश एंटीना कहां लगाएं": False,
+    "छत का नक्शा कैसे बनवाएं": False,
+    "पेंट की बाल्टी का दाम क्या है": True,
+    "बांस की सीढ़ी कितने रुपये की मिलती है": False,
+}
 
 
 def _is_chroma_ingested() -> bool:
@@ -45,9 +77,15 @@ def _load_cases():
     reason="chroma_db has not been ingested; run 'python -m rag.ingest' first",
 )
 @pytest.mark.parametrize("case", _load_cases())
-def test_retrieval_regression_case(case: dict):
-    """Test deterministic retrieval + ranking + keyword fallback without live Gemini quota."""
-    res = retrieve(case["query"], top_k=3, use_llm_scope_check=False)
+def test_retrieval_regression_case(case: dict, monkeypatch):
+    """Run all 65 retrieval cases offline with recorded YES/NO scope decisions (never hides real xfails)."""
+    monkeypatch.setattr(
+        rag_retrieve,
+        "is_question_in_scope",
+        lambda q: _RECORDED_LLM_SCOPE_DECISIONS.get(q, True),
+    )
+
+    res = retrieve(case["query"], top_k=3, use_llm_scope_check=True)
     expected = case["expected"]
     assert expected in {"accept", "reject"}
 
@@ -72,19 +110,36 @@ def test_retrieval_regression_case(case: dict):
     not _is_chroma_ingested(),
     reason="chroma_db has not been ingested; run 'python -m rag.ingest' first",
 )
-def test_retrieve_ndma_scope_default_and_llm_gate_integration(monkeypatch):
-    import rag.retrieve as rag_retrieve
+def test_retrieval_v3_decision_order_and_fail_closed(monkeypatch):
+    def _fail_if_called(*args, **kwargs):
+        raise AssertionError("Neither embedding search nor LLM scope check should run")
 
-    # Default (no energy keyword) -> NDMA handbook only
+    # (a) Out-of-scope regex rejects before alias match
+    monkeypatch.setattr(rag_retrieve, "is_question_in_scope", _fail_if_called)
+    out_regex = retrieve("chhat par solar panel aur white paint", top_k=3)
+    assert out_regex["no_relevant_result"] is True
+    assert out_regex["matched_by"] == "out_of_scope_regex"
+
+    # (b) Alias match skips both embedding search and LLM scope check
+    monkeypatch.setattr(rag_retrieve, "_get_embed_model", _fail_if_called)
+    out_alias = retrieve("  MUD PHUSKA!! ka kharcha? ", top_k=3)
+    assert out_alias["no_relevant_result"] is False
+    assert out_alias["matched_by"] == "alias"
+    assert out_alias["results"][0]["option_id"] == "mud_phuska"
+
+    # (c) Missing anchor rejects without calling LLM scope check
+    out_no_anchor = retrieve("cement ki bori ka rate", top_k=3)
+    assert out_no_anchor["no_relevant_result"] is True
+    assert out_no_anchor["matched_by"] == "no_anchor"
+
+    # (e) LLM unavailable (None) -> fails closed without keyword fallback and sets retry-later msg
+    monkeypatch.setattr(rag_retrieve, "is_question_in_scope", lambda q: None)
+    out_unavail = retrieve("छत पर पानी की टंकी का रेट", top_k=3)
+    assert out_unavail["no_relevant_result"] is True
+    assert out_unavail["llm_unavailable"] is True
+    assert out_unavail["matched_by"] == "llm_unavailable"
+    assert out_unavail["fallback_message"] == LLM_UNAVAILABLE_HI
+
+    # Energy words helper check
     assert has_energy_saving_word("चूना कंक्रीट कितने साल चलता है") is False
     assert has_energy_saving_word("सफेद पेंट से एसी की कितनी बिजली बचती है") is True
-
-    monkeypatch.setattr(rag_retrieve, "is_question_in_scope", lambda q: False)
-    rejected = retrieve("छत पर पानी की टंकी का रेट", top_k=3, use_llm_scope_check=True)
-    assert rejected["no_relevant_result"] is True
-    assert rejected["results"] == []
-
-    monkeypatch.setattr(rag_retrieve, "is_question_in_scope", lambda q: True)
-    res_ndma = retrieve("छत पर सफेद पेंट कितने साल चलता है", top_k=3, use_llm_scope_check=True)
-    assert res_ndma["no_relevant_result"] is False
-    assert all(ch["doc_type"] == "ndma_handbook" for ch in res_ndma["results"])

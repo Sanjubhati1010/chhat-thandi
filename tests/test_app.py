@@ -165,3 +165,43 @@ def test_app_retry_button_with_cooldown_and_recovery(monkeypatch):
     retry_btn[0].click().run()
     assert call_count["n"] == calls_before_cooldown + 1
     assert any("कूल रूफ पेंट: खर्च अधिकतम ₹42,000" in m.value for m in at.markdown)
+
+
+@pytest.mark.skipif(
+    not _is_chroma_ingested(),
+    reason="chroma_db has not been ingested; run 'python -m rag.ingest' first",
+)
+def test_app_anchored_question_llm_429_shows_unavailable_msg_and_keeps_table_safety(monkeypatch):
+    st.cache_data.clear()
+    llm_client._SCOPE_CACHE.clear()
+    monkeypatch.setenv("GEMINI_API_KEY", "test-secret-key-999")
+    monkeypatch.setattr(llm_client.time, "sleep", lambda s: None)
+
+    def _fail_429(*args, **kwargs):
+        raise errors.APIError(429, {"error": {"message": "Rate limited"}})
+
+    monkeypatch.setattr(
+        llm_client.genai,
+        "Client",
+        lambda api_key: SimpleNamespace(models=SimpleNamespace(generate_content=_fail_429)),
+    )
+
+    at = AppTest.from_file(APP_PATH, default_timeout=120)
+    at.run()
+    at.number_input[3].set_value(7.0).run()
+    at.text_input[0].set_value("छत पर पानी की टंकी का रेट").run()
+    at.button[0].click().run()
+
+    assert len(at.exception) == 0
+    assert any(
+        "अभी इस सवाल की जांच नहीं हो पा रही, कृपया थोड़ी देर बाद कोशिश करें" in w.value
+        for w in at.warning
+    )
+    assert not any("इस बारे में मेरे पास जानकारी नहीं है" in box.value for box in at.info)
+    assert len(at.dataframe) >= 1
+    assert any("📚 डेटा स्रोत" in e.label for e in at.expander)
+    assert any(
+        "छत का काम किसी अनुभवी कारीगर की देखरेख में कराएं" in w.value
+        for w in at.warning
+    )
+    assert "छत पर पानी की टंकी का रेट" not in llm_client._SCOPE_CACHE
