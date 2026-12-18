@@ -28,3 +28,9 @@ sources:
   handbook_pdf: "data/Cool-Roof-Handbook.pdf"
   lbnl_pdf: "data/1026804.pdf"
   materials_yaml: "config/materials.yaml"
+
+features:
+  lab: false
+  risk: false
+  ask: false
+  evidence: false

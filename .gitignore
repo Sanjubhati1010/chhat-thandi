@@ -22,6 +22,7 @@ chroma_db/*
 # Third-party PDFs & local test photos
 data/*.pdf
 photos_test/
+data_cache/
 
 # OS / Editor
 .DS_Store

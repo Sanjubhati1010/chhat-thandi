@@ -1,0 +1,105 @@
+# Thermophysical & optical roof layer library for Chhat Thandi physics engine (Phase B).
+#
+# STRICT RULE: Never invent a material property. Any property not yet populated from a
+# verified reference must remain null. sim/engine.py refuses to run any assembly layer
+# that has a needed null property, raising an error naming that property.
+
+layers:
+  - id: "rcc_slab"
+    name: "Reinforced Cement Concrete (RCC) slab"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+
+  - id: "cool_roof_paint"
+    name: "High-albedo Cool Roof Coating"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+
+  - id: "mud_phuska"
+    name: "Mud Phuska insulating earth layer"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+
+  - id: "brick_tile_cover"
+    name: "Burnt clay brick tile wearing course"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+
+  - id: "lime_concrete"
+    name: "Lime concrete (Chuna) waterproofing & insulation"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+
+  - id: "xps_sheets"
+    name: "Extruded Polystyrene (XPS) insulation board"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+
+  - id: "broken_china_mosaic"
+    name: "Broken China Mosaic glazed tile finish"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+
+  - id: "tin_metal_sheet"
+    name: "Corrugated galvanized iron / metal roof sheet"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"
+
+  - id: "bamboo_thatch_screen"
+    name: "Bamboo / thatch shading canopy"
+    thickness_m: null
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: null
+    thermal_emittance: null
+    source: null
+    confidence: "unverified"

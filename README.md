@@ -54,6 +54,7 @@ This project builds on and credits the following foundational resources and tool
 
 - **NDMA Cool Roof Handbook & TARU** — *"House Owners' Guide to Alternate Roof Cooling Solutions"* (`data/Cool-Roof-Handbook.pdf`), developed with TARU Leading Edge / NDMA, providing accessible guidance, pros/cons, costs, lifespans, and climate-zone suitability across traditional and modern roof cooling options.
 - **LBNL / IIIT Hyderabad Field Study** — (`data/1026804.pdf`), providing measured energy-saving field study results for cool roofs in India.
+- **Open-Meteo Historical Weather API** — Weather data (ERA5 / ERA5-Land reanalysis and national weather services) used in `sim/weather.py` is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) with credit to Open-Meteo and upstream data providers (cached locally under `data_cache/`, no API key required).
 - **IIIT Hyderabad Cool Roof Calculator** — An established web-based cool-roof calculator (c. 2010; current online availability not verified) for estimating cool-roof impacts in Indian buildings.
 - **Other Cool-Roof Tools** — Including city-level heat action plan calculators and municipal cool-roof portals.
 
