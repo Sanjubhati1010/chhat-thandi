@@ -21,7 +21,9 @@ from sim.layers import (
     MaterialLayer,
     RoofAssembly,
     build_assembly,
+    load_do_not_use_ids,
     load_layers,
+    load_materials_library,
 )
 from sim.metrics import compute_degree_hours_reduction, compute_metrics
 from sim.weather import (
@@ -436,3 +438,104 @@ def test_f_weather_cache_offline_and_typical_hot_week(tmp_path: Path, monkeypatc
     dh = compute_degree_hours_reduction(base_m, cool_m, base_temp_C=32.0)
     assert dh["degree_hours_reduction"] > 0
     assert cool_m["peak_inner_surface_temp_C"] < base_m["peak_inner_surface_temp_C"]
+
+
+def test_g_phase_c4_materials_library_do_not_use_null_thickness_and_xps_u_value(tmp_path: Path):
+    """Phase C4: materials_library excludes do_not_use, null thickness raises error, XPS+RCC U-value matches hand calc."""
+    lib = load_materials_library()
+    do_not_use_ids = load_do_not_use_ids()
+    assert do_not_use_ids == {"cberd_cement_plaster", "cberd_concrete_block_volumetric_heat"}
+    for bad_id in do_not_use_ids:
+        assert bad_id not in lib
+
+    # All 6 expected sourced base materials are present (including soil proxy marked is_proxy=True)
+    for expected_id in (
+        "rcc_slab",
+        "cement_mortar_dry",
+        "dry_ceramic_tile",
+        "fired_clay_brick_hand_moulded",
+        "xps_foam",
+        "common_earth_proxy",
+    ):
+        assert expected_id in lib
+    assert lib["common_earth_proxy"].is_proxy is True
+    assert lib["xps_foam"].is_proxy is False
+
+    # Attempting to link a layer to a do_not_use entry must raise LayerPropertyError
+    bad_layers = tmp_path / "bad_layers.yaml"
+    bad_layers.write_text(
+        """
+layers:
+  - id: "bad_plaster"
+    name: "Bad Plaster"
+    material_id: "cberd_cement_plaster"
+    thickness_m: 0.02
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: 0.5
+    thermal_emittance: 0.9
+    source: null
+    confidence: "unverified"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(LayerPropertyError) as bad_exc:
+        load_layers(bad_layers)
+    assert "do_not_use" in str(bad_exc.value)
+
+    # Linked options in config/layers.yaml have thickness_m=None + thickness_source='user_input'
+    layers_map = load_layers()
+    assert layers_map["xps_sheets"].material_id == "xps_foam"
+    assert layers_map["xps_sheets"].thickness_m is None
+    assert layers_map["xps_sheets"].thickness_source == "user_input"
+    assert layers_map["xps_sheets"].conductivity_W_mK == pytest.approx(0.0321)
+
+    assert len(layers_map["broken_china_mosaic"].components) == 2
+    assert layers_map["broken_china_mosaic"].components[0].material_id == "dry_ceramic_tile"
+    assert layers_map["broken_china_mosaic"].components[1].material_id == "cement_mortar_dry"
+    assert all(c.thickness_m is None and c.thickness_source == "user_input" for c in layers_map["broken_china_mosaic"].components)
+
+    assert len(layers_map["mud_phuska"].components) == 2
+    assert layers_map["mud_phuska"].components[0].material_id == "fired_clay_brick_hand_moulded"
+    assert layers_map["mud_phuska"].components[1].conductivity_W_mK is None  # mud layer stays null
+
+    # Null thickness MUST raise LayerPropertyError naming thickness_m (no default thickness)
+    with pytest.raises(LayerPropertyError) as xps_err:
+        build_assembly(["white_cool_coating", "xps_sheets", "bare_concrete_slab"], validate=True)
+    assert "thickness_m" in str(xps_err.value)
+
+    with pytest.raises(LayerPropertyError) as mos_err:
+        build_assembly(["white_cool_coating", "broken_china_mosaic", "bare_concrete_slab"], validate=True)
+    assert "thickness_m" in str(mos_err.value)
+
+    # Hand calculation for XPS (0.05 m user input) over RCC (0.1524 m), optical_only white top:
+    # R_se = 1 / 20.0 = 0.050000 m2*K/W
+    # R_xps = 0.05 / 0.0321 = 1.557632399 m2*K/W
+    # R_rcc = 0.1524 / 1.58 = 0.096455696 m2*K/W
+    # R_si = 1 / 5.88 = 0.170068027 m2*K/W
+    # R_total = 1.874156122 m2*K/W -> U_hand = 0.533573482 W/(m2*K)
+    # With dT = 45.0 - 25.0 = 20.0 K: q_hand = 10.67146964 W/m2
+    xps_stack = build_assembly(
+        ["white_cool_coating", "xps_sheets", "bare_concrete_slab"],
+        InnerBoundaryCondition(mode="constant", air_temp_C=25.0, h_in_W_m2K=5.88),
+        thickness_overrides={"xps_sheets": 0.05},
+        validate=True,
+    )
+    r_hand = (1.0 / 20.0) + (0.05 / 0.0321) + (0.1524 / 1.58) + (1.0 / 5.88)
+    u_hand = 1.0 / r_hand
+    q_hand = u_hand * 20.0
+    assert xps_stack.analytic_u_value_W_m2K(h_out_W_m2K=20.0, h_in_W_m2K=5.88) == pytest.approx(u_hand, rel=1e-9)
+
+    steady = run_simulation(
+        xps_stack,
+        _constant_weather(hours=72, temp_C=45.0, ghi=0.0),
+        SimulationConfig(
+            dt_seconds=300.0,
+            spinup_days=7,
+            outer_film_coeff_override_W_m2K=20.0,
+            enable_longwave_sky=False,
+        ),
+    )
+    rel_err = abs(float(steady.q_room_in_W_m2[-1]) - q_hand) / q_hand
+    assert rel_err < 0.005, f"XPS+RCC steady-state flux {steady.q_room_in_W_m2[-1]:.4f} vs hand {q_hand:.4f} ({rel_err:.4%})"

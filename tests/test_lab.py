@@ -109,7 +109,7 @@ def test_trust_badge_disabled_on_null_properties_or_bad_verdict(tmp_path: Path):
     statuses = evaluate_all_lab_trust(layers_path=layers_file, validation_report_path=report_file)
     assert statuses["bare_concrete_slab"].verified is True
     assert statuses["cool_roof_paint"].verified is True
-    assert statuses["cool_roof_paint"].badge_status == "verified"
+    assert statuses["cool_roof_paint"].badge_status == "verified-materials"
 
     # Case 2: verdict says "does not" -> MUST disable even when all properties are populated!
     report_file.write_text("# Report\n\n## Verdict: Model **does not reproduce the measurements**\n", encoding="utf-8")
@@ -127,9 +127,46 @@ def test_trust_badge_disabled_on_null_properties_or_bad_verdict(tmp_path: Path):
     assert statuses_null["cool_roof_paint"].verified is False
     assert "cool_roof_paint.solar_reflectance" in statuses_null["cool_roof_paint"].missing_properties
 
-    # Case 4: default repo files -> baseline concrete is verified, all 8 null cooling options stay disabled
+    # Case 3b: proxy material (e.g. common_earth_proxy) can NEVER produce a verified-materials badge
+    proxy_layers = tmp_path / "proxy_layers.yaml"
+    proxy_layers.write_text(
+        """
+layers:
+  - id: "bare_concrete_slab"
+    name: "Concrete"
+    thickness_m: 0.15
+    conductivity_W_mK: 1.58
+    density_kg_m3: 2288.0
+    specific_heat_J_kgK: 880.0
+    solar_reflectance: 0.30
+    thermal_emittance: 0.90
+    source: "BEE BEEP Camp 2020"
+    confidence: "medium"
+  - id: "mud_phuska"
+    name: "Mud Phuska with Soil Proxy"
+    material_id: "common_earth_proxy"
+    thickness_m: 0.075
+    conductivity_W_mK: null
+    density_kg_m3: null
+    specific_heat_J_kgK: null
+    solar_reflectance: 0.35
+    thermal_emittance: 0.90
+    source: null
+    confidence: "unverified"
+""",
+        encoding="utf-8",
+    )
+    proxy_statuses = evaluate_all_lab_trust(layers_path=proxy_layers, validation_report_path=report_file)
+    assert proxy_statuses["mud_phuska"].verified is False
+    assert proxy_statuses["mud_phuska"].badge_status == "unverified"
+    assert "mud_phuska" in proxy_statuses["mud_phuska"].proxy_layers
+
+    # Case 4: default repo files -> baseline concrete is verified-materials, options with missing/null thickness stay disabled
     real_statuses = evaluate_all_lab_trust()
     assert real_statuses["bare_concrete_slab"].verified is True
+    assert real_statuses["bare_concrete_slab"].badge_status == "verified-materials"
+    assert "xps_sheets.thickness_m" in real_statuses["xps_sheets"].missing_properties
+    assert "mud_phuska_mud_layer" in real_statuses["mud_phuska"].unsourced_layers
     for oid, st_obj in real_statuses.items():
         if oid != "bare_concrete_slab":
             assert st_obj.verified is False

@@ -75,3 +75,4 @@
 3. **Roof slab / `3"` flooring ambiguity (PDF p.24):** Only the `6"` (`0.1524 m`) slab was modeled; whether the `"3\" thick flooring"` was floor finish below or screed above the slab is unclear in the report.
 4. **Concrete thermal emittance proxy (`0.90`) & wind convection correlation:** Emittance (`0.90`, `0.80–0.90` concrete tile proxy) and outer film law (`5.6 + 4.0*v`) were not measured directly at Satyam Learning Center.
 5. **Whole-phase peak metric vs hourly weather:** Instantaneous roof surface spikes depend heavily on peak-hour solar + low wind coincidence inside each multi-month period, whereas interface heat flux lags thermally and depends directly on interior boundary conditions.
+

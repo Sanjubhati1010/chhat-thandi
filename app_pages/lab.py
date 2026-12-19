@@ -28,13 +28,15 @@ from ui.theme import COLORS
 
 def _format_disabled_reason(status: TrustStatus, s: dict[str, Any]) -> str:
     reasons: list[str] = []
+    if status.proxy_layers:
+        reasons.append(s["lab_reason_proxy"].format(layers=", ".join(dict.fromkeys(status.proxy_layers))))
     if status.missing_properties:
         preview = ", ".join(status.missing_properties[:4])
         if len(status.missing_properties) > 4:
             preview += f" (+{len(status.missing_properties) - 4})"
         reasons.append(s["lab_reason_missing_props"].format(props=preview))
     if status.unsourced_layers:
-        reasons.append(s["lab_reason_unsourced"].format(layers=", ".join(status.unsourced_layers)))
+        reasons.append(s["lab_reason_unsourced"].format(layers=", ".join(dict.fromkeys(status.unsourced_layers))))
     if not status.validation_passed:
         reasons.append(s["lab_reason_validation"].format(verdict=status.validation_verdict))
     return s["lab_disabled_reason"].format(reason="; ".join(reasons))

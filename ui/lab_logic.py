@@ -103,9 +103,10 @@ class TrustStatus:
 
     option_id: str
     verified: bool
-    badge_status: str  # "verified" | "unverified"
+    badge_status: str  # "verified-materials" | "unverified"
     missing_properties: tuple[str, ...]
     unsourced_layers: tuple[str, ...]
+    proxy_layers: tuple[str, ...]
     validation_verdict: str
     validation_passed: bool
 
@@ -179,17 +180,27 @@ def evaluate_stack_trust(
     validation_passed: bool,
     validation_verdict: str,
 ) -> TrustStatus:
-    """Check whether all layers have sourced non-null properties AND validation passes."""
+    """Check whether ALL resolved layers are sourced, non-null, non-proxy AND validation passes."""
     missing_props: list[str] = []
     unsourced: list[str] = []
+    proxies: list[str] = []
 
-    for idx, lid in enumerate(spec.layer_ids):
+    expanded: list[MaterialLayer] = []
+    missing_ids: list[str] = []
+    for lid in spec.layer_ids:
         layer = layers_map.get(lid)
         if layer is None:
-            missing_props.append(f"{lid}.<missing_layer>")
-            unsourced.append(lid)
-            continue
+            missing_ids.append(lid)
+        elif layer.components:
+            expanded.extend(layer.components)
+        else:
+            expanded.append(layer)
 
+    for lid in missing_ids:
+        missing_props.append(f"{lid}.<missing_layer>")
+        unsourced.append(lid)
+
+    for idx, layer in enumerate(expanded):
         if layer.optical_only:
             req = list(REQUIRED_OUTER_SURFACE_PROPERTIES)
         elif layer.thermal_resistance_m2K_W is not None:
@@ -203,21 +214,26 @@ def evaluate_stack_trust(
 
         for prop in req:
             if getattr(layer, prop) is None:
-                missing_props.append(f"{lid}.{prop}")
+                missing_props.append(f"{layer.id}.{prop}")
+
+        conf = (layer.confidence or "").strip().lower()
+        is_proxy = bool(layer.is_proxy) or ("proxy" in conf)
+        if is_proxy:
+            proxies.append(layer.id)
 
         src_ok = bool(layer.source and layer.source.strip())
-        conf = (layer.confidence or "").strip().lower()
         demo_marker = "demo" in (layer.source or "").lower() or conf == "demo"
-        if not src_ok or conf in ("", "unverified") or demo_marker:
-            unsourced.append(lid)
+        if not src_ok or conf in ("", "unverified", "partial") or demo_marker or is_proxy:
+            unsourced.append(layer.id)
 
-    verified = bool(validation_passed and not missing_props and not unsourced)
+    verified = bool(validation_passed and not missing_props and not unsourced and not proxies)
     return TrustStatus(
         option_id=spec.id,
         verified=verified,
-        badge_status="verified" if verified else "unverified",
+        badge_status="verified-materials" if verified else "unverified",
         missing_properties=tuple(missing_props),
         unsourced_layers=tuple(unsourced),
+        proxy_layers=tuple(proxies),
         validation_verdict=validation_verdict,
         validation_passed=validation_passed,
     )
@@ -226,10 +242,11 @@ def evaluate_stack_trust(
 def evaluate_all_lab_trust(
     *,
     layers_path: Path = DEFAULT_LAYERS_PATH,
+    library_path: Path | None = None,
     validation_report_path: Path = DEFAULT_VALIDATION_REPORT_PATH,
 ) -> dict[str, TrustStatus]:
     """Compute trust badges from config/layers.yaml and reports/validation_report.md."""
-    layers_map = load_layers(layers_path)
+    layers_map = load_layers(layers_path, library_path=library_path)
     val_ok, val_verdict = parse_validation_verdict(validation_report_path)
     statuses: dict[str, TrustStatus] = {}
     for spec in LAB_BASELINE_SPECS + LAB_OPTION_SPECS:

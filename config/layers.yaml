@@ -62,6 +62,7 @@ layers:
   - id: "bamboo_thatch_screen"
     name: "Bamboo, Thatch & Palm Leaves Roof Screen"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
@@ -74,6 +75,7 @@ layers:
   - id: "green_net_shading"
     name: "Green Net Shading"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
@@ -86,6 +88,7 @@ layers:
   - id: "roof_mist_cooling"
     name: "Roof Mist Cooling"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
@@ -98,6 +101,7 @@ layers:
   - id: "cool_roof_paint"
     name: "Cool Roof Paint"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
@@ -110,6 +114,7 @@ layers:
   - id: "gravel_roof"
     name: "Gravel Roof (Tar and Gravel / Built-Up Roofing)"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
@@ -122,6 +127,7 @@ layers:
   - id: "modified_bitumen_membrane"
     name: "Modified Bitumen Membrane"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
@@ -134,6 +140,7 @@ layers:
   - id: "thermoplastic_membrane"
     name: "Thermoplastic Membrane (TPO/PVC cool membrane)"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
@@ -146,6 +153,7 @@ layers:
   - id: "heat_insulation_tiles"
     name: "Heat Insulation Tiles"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
@@ -158,6 +166,7 @@ layers:
   - id: "hollow_tiles"
     name: "Hollow Terracotta / Concrete Tiles"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
@@ -170,6 +179,7 @@ layers:
   - id: "inverted_earthen_pots"
     name: "Inverted Earthen Pots (Matka method)"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
@@ -182,18 +192,46 @@ layers:
   - id: "mud_phuska"
     name: "Mud Phuska"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
     solar_reflectance: null
     thermal_emittance: null
     source: null
-    confidence: "unverified"
-    needed_for: "Simulating traditional soil/straw mud phuska insulation + brick-tile topping in Rajasthan"
+    confidence: "partial"
+    components:
+      - id: "mud_phuska_brick_tile"
+        name: "Brick tile topping"
+        material_id: "fired_clay_brick_hand_moulded"
+        thickness_m: null
+        thickness_source: "user_input"
+        conductivity_W_mK: null
+        density_kg_m3: null
+        specific_heat_J_kgK: null
+        solar_reflectance: null
+        thermal_emittance: null
+        source: null
+        confidence: "unverified"
+      - id: "mud_phuska_mud_layer"
+        name: "Mud phuska soil/straw/cow-dung insulating layer"
+        material_id: null
+        thickness_m: null
+        thickness_source: "user_input"
+        conductivity_W_mK: null
+        density_kg_m3: null
+        specific_heat_J_kgK: null
+        solar_reflectance: null
+        thermal_emittance: null
+        source: null
+        confidence: "unverified"
+    needed_for: "Brick tile topping thermal properties linked from CARBSE Table 12 (fired_clay_brick_hand_moulded); user thickness required; mud phuska layer itself and outer optical properties remain null"
 
   - id: "xps_sheets"
     name: "Extruded Polystyrene (XPS) Sheets"
+    material_id: "xps_foam"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
@@ -201,11 +239,12 @@ layers:
     thermal_emittance: null
     source: null
     confidence: "unverified"
-    needed_for: "Simulating XPS insulation layer inside an over-deck or inverted roof stack"
+    needed_for: "Thermal properties linked from materials_library:xps_foam (CBERD/MNRE Annexure 009, PDF p.314); user must supply thickness_m and protective outer surface optical properties"
 
   - id: "lime_concrete"
     name: "Lime Concrete (Chuna)"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
@@ -218,18 +257,45 @@ layers:
   - id: "broken_china_mosaic"
     name: "Broken China Mosaic"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
     solar_reflectance: null
     thermal_emittance: null
     source: null
-    confidence: "unverified"
-    needed_for: "Simulating glazed broken ceramic tile mosaic layer over concrete/mortar bed"
+    confidence: "partial"
+    components:
+      - id: "broken_china_mosaic_tile"
+        name: "Glazed ceramic mosaic topping"
+        material_id: "dry_ceramic_tile"
+        thickness_m: null
+        thickness_source: "user_input"
+        conductivity_W_mK: null
+        density_kg_m3: null
+        specific_heat_J_kgK: null
+        solar_reflectance: null
+        thermal_emittance: null
+        source: null
+        confidence: "unverified"
+      - id: "broken_china_mosaic_mortar"
+        name: "Cement mortar bedding"
+        material_id: "cement_mortar_dry"
+        thickness_m: null
+        thickness_source: "user_input"
+        conductivity_W_mK: null
+        density_kg_m3: null
+        specific_heat_J_kgK: null
+        solar_reflectance: null
+        thermal_emittance: null
+        source: null
+        confidence: "unverified"
+    needed_for: "Thermal properties linked from CARBSE Part I (dry_ceramic_tile + cement_mortar_dry); user must supply both thicknesses; outer glazed ceramic solar_reflectance & thermal_emittance remain null"
 
   - id: "thermocrete"
     name: "Thermocrete Insulation"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
@@ -242,6 +308,7 @@ layers:
   - id: "cellulose_fibre"
     name: "Cellulose Fibre Insulation"
     thickness_m: null
+    thickness_source: "user_input"
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null

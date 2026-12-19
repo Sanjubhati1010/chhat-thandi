@@ -52,12 +52,18 @@ def test_evidence_page_live_repo_state(monkeypatch):
     assert len(posthoc_expanders) == 1
     assert posthoc_expanders[0].proto.expanded is False
     assert "hourly_figures_table.md" in md_all
+    assert "only paint, XPS and (partly) mosaic can be simulated; the other options have no sourced material data" in info_all
     assert "NDMA" in md_all and "TARU" in md_all and "LBNL" in md_all and "Open-Meteo" in md_all
     assert "ERA5" in md_all
     assert "1-D" in md_all
-    assert len(at.dataframe) == 1
-    df = at.dataframe[0].value
-    assert len(df) == 7
+    assert len(at.dataframe) == 2
+    cov_df = at.dataframe[0].value
+    pages_df = at.dataframe[1].value
+    assert len(cov_df) == 16
+    assert len(pages_df) == 7
+    assert any("xps_foam" in str(v) for v in cov_df.iloc[:, 2])
+    assert any("dry_ceramic_tile" in str(v) and "cement_mortar_dry" in str(v) for v in cov_df.iloc[:, 2])
+    assert any("fired_clay_brick_hand_moulded" in str(v) for v in cov_df.iloc[:, 2])
 
 
 def test_evidence_summary_and_page_with_completed_report_and_plot(tmp_path: Path, monkeypatch):
