@@ -13,16 +13,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 APP_PATH = str(BASE_DIR / "app.py")
 
 
-def test_evidence_page_live_repo_state(monkeypatch):
-    """Evidence page renders live Phase C2 report, plot, 4 sourced/16 null layers, credits, and 7-page table."""
+def test_evidence_page_live_repo_state():
+    """Evidence page is enabled in settings.yaml and renders validation, freeze mismatch, credits, and 3 tables."""
     import ui.state as ui_state
 
-    monkeypatch.setattr(
-        ui_state,
-        "load_feature_flags",
-        lambda *a, **k: {"lab": False, "risk": False, "ask": False, "evidence": True},
-    )
-    monkeypatch.setattr(ui_state, "is_feature_enabled", lambda flag, *a, **k: flag == "evidence")
+    flags = ui_state.load_feature_flags()
+    assert flags["evidence"] is True
+    assert flags["lab"] is False and flags["risk"] is False and flags["ask"] is False
 
     summary = summarize_evidence_state()
     assert summary["validation_passed"] is True
@@ -41,11 +38,15 @@ def test_evidence_page_live_repo_state(monkeypatch):
     assert len(at.exception) == 0
     md_all = "\n".join(m.value for m in at.markdown)
     info_all = "\n".join(i.value for i in at.info)
+    warn_all = "\n".join(w.value for w in at.warning)
     assert "partly reproduces the measurements" in md_all
     assert "29 percent" in md_all
     assert "about 5-6 C" not in md_all
     assert "20.1 °C" in md_all
     assert "mixed different periods" in md_all
+    assert "static aged reflectance of 0.70" in warn_all
+    assert "0.80" in warn_all and "validation freeze" in warn_all
+    assert "PDF pp.13-15" in warn_all and "PDF p.36" in warn_all
     assert "partly supported" in md_all
     assert "consistent with, based on one data point" in md_all
     assert "cannot tell" in md_all

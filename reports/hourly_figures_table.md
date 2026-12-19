@@ -38,4 +38,5 @@
    - **White roof over-prediction:** **`+3.3 °C` to `+5.3 °C`** (`41.3 °C` model vs `~36–38 °C` measured hourly).
    - **Black roof under-prediction:** **`-1.6 °C` to `-4.6 °C`** (`61.4 °C` model vs `~63–66 °C` measured hourly).
    - Together, **`~6.9–7.9 °C`** of the hourly black-minus-white difference in `27 Mar – 10 Apr` remains unexplained even after removing the `~3.1 °C` (`30.1` vs `27.0 °C`) 30-second-vs-hourly sampling difference.
+   - **Known freeze mismatch (`data/1026804.pdf` PDF pp.13–15, 36):** The frozen run used a static aged reflectance of 0.70 for the white coating although the coating was freshly applied (about 0.80) in the 27 Mar-10 Apr window; this is a known mismatch that may explain part of the white-roof over-prediction. It is NOT corrected because of the validation freeze.
 3. For the `4–14 Aug` Phase III start window (Figs. 9–10), matching windows removes the apparent `+7 °C` mismatch: model **`32.0 °C`** closely matches **`~31–32 °C`** (`0.0` to `+1.0 °C`).

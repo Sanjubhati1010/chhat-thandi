@@ -226,6 +226,7 @@ def render_evidence_page(
             )
             st.markdown(f"**{s['evidence_hypotheses_title']}**")
             st.markdown("\n".join(f"- {h}" for h in s["evidence_hypotheses_items"]))
+            st.warning(s["evidence_freeze_mismatch_note"], icon=":material/lock:")
 
         if ev["report_md"]:
             st.markdown(ev["report_md"])

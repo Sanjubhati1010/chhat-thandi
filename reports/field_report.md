@@ -34,7 +34,20 @@
 
 *No same-day, same-time pairs available yet.*
 
-## 6. Statement of Limits
+## 6. Reporting Supplement (Not a Change of Criteria)
+
+> **Non-independence warning:** Readings from the same roof (`site_id`) or the same calendar day (`date`) are **not independent** (shared concrete slab, thermal lag, and daily ERA5 grid forcing), so pooled pass rates above are **optimistic**. Pre-registered thresholds in [docs/FIELD_CRITERIA.md](../docs/FIELD_CRITERIA.md) remain unchanged.
+
+### 6.1 Pass Rate per Site
+*No per-site readings available yet.*
+
+### 6.2 Pass Rate per Day
+*No per-day readings available yet.*
+
+### 6.3 Same-Day Option-minus-Baseline Pair Differences (Measured vs. Model)
+*No same-day option-vs-baseline simulatable pairs available yet.*
+
+## 7. Statement of Limits
 - **Small sample size:** Convenience field sample covers only a small number of volunteer homes and cannot represent all urban/rural Rajasthan construction details.
 - **IR thermometer emissivity error:** Uncalibrated handheld IR sensors can misread white coatings and bare shiny tin roofs by several °C; divergent readings (`> 3 °C` from matte black tape) are flagged above rather than silently edited.
 - **Gridded ERA5 weather (~9–25 km) vs. rooftop microclimate:** Open-Meteo reanalysis misses local shading, roof parapet shelter, urban street-canyon heat, and sub-hour cloud transients.

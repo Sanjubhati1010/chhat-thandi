@@ -284,8 +284,12 @@ def test_lab_apptest_honesty_gates_error_band_and_disabled_options(tmp_path: Pat
 
     assert "validated at one site (Hyderabad office buildings)" in md_all
     assert "±6.5 °C" in cap_all
+    assert "absolute temperature only" in cap_all
     assert "validation_report.md" in cap_all
     assert "rupee/COP estimates are disabled" in info_all
+    assert "understated the black-vs-white temperature difference by about 27 percent" in info_all
+    assert "real benefit may be larger than shown" in info_all
+    assert "understated the black-vs-white temperature difference by about 27 percent" in cap_all
     # Strict gate: ZERO COP, ZERO kWh/m2/day, ZERO flux-based rupee numbers
     assert "kWh/m²/day" not in md_all
     assert "₹7,432" not in md_all

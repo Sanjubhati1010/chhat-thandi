@@ -71,12 +71,14 @@ def test_navigation_feature_flags_hidden_and_visible(monkeypatch):
     at.switch_page("app_pages/about.py").run()
     assert any("इस प्रोजेक्ट के बारे में" in s.value for s in at.subheader)
 
-    # Disabled flagged pages must NOT appear in navigation
+    # Live settings.yaml: Evidence is enabled & shown in menu; Lab, Risk, Ask remain hidden
+    at.switch_page("app_pages/evidence.py").run()
+    assert any("प्रमाण" in s.value for s in at.subheader)
+
     for disabled_page in (
         "app_pages/lab.py",
         "app_pages/risk.py",
         "app_pages/ask.py",
-        "app_pages/evidence.py",
     ):
         with pytest.raises(Exception):
             at.switch_page(disabled_page)

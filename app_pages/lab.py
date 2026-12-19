@@ -230,6 +230,7 @@ def render_lab_page() -> None:
     error_band_C = lab_logic.compute_blind_temp_error_band()
 
     st.info(s["lab_comfort_only_note"], icon=":material/thermostat:")
+    st.info(s["lab_relative_benefit_note"], icon=":material/compare_arrows:")
 
     for oid in selected_options:
         sp = spec_by_id[oid]
@@ -248,6 +249,7 @@ def render_lab_page() -> None:
 
             metric_tile(s["lab_tile_peak_drop"], f"{peak_drop:+.1f} °C", highlight=True)
             metric_tile(s["lab_tile_hours_35"], f"{hours_35:.1f} {s['lab_hours_unit']}")
+            st.caption(s["lab_relative_benefit_note"])
 
             st.plotly_chart(
                 _build_24h_temp_figure(name, diurnal, s, error_band_C=error_band_C),

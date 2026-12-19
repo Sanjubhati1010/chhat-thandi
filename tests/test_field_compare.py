@@ -189,6 +189,10 @@ def test_field_compare_offline_synthetic_routing_tape_flag_and_criteria(tmp_path
     assert res["pass_pointwise"] is True  # 3/3 = 100% >= 70%
     assert res["pass_pairwise"] is True
     assert report_path.exists() and plot_path.exists()
+    assert len(res["per_site_summary"]) == 3
+    assert len(res["per_day_summary"]) == 1 and res["per_day_summary"][0]["pass_rate_pct"] == 100.0
+    assert len(res["option_vs_baseline_pairs"]) == 2
+    assert all(p["meas_diff_C"] < 0 and p["pred_diff_C"] < 0 for p in res["option_vs_baseline_pairs"])
 
     report_md = report_path.read_text(encoding="utf-8")
     assert "S-05" in report_md and "mud_phuska" in report_md
@@ -196,6 +200,9 @@ def test_field_compare_offline_synthetic_routing_tape_flag_and_criteria(tmp_path
     assert "S-07" in report_md and "thatch" in report_md
     assert "FLAGGED (>3 C)" in report_md
     assert "missing XPS thickness_m" in report_md
+    assert "Pass Rate per Site" in report_md and "Pass Rate per Day" in report_md
+    assert "not independent" in report_md and "optimistic" in report_md
+    assert "Option-minus-Baseline Pair Differences" in report_md
 
     # Prove thresholds come directly from criteria_path (NOT hardcoded):
     # Setting a stricter max_abs_error_C (e.g. 0.5 C) in a temporary criteria file MUST flip pass_pointwise to False.

@@ -622,6 +622,56 @@ def compare_field_data(
     pct_order = (100.0 * n_pairs_ok / n_pairs) if n_pairs > 0 else None
     pass_pairwise = (pct_order >= criteria.min_pairwise_order_pct) if pct_order is not None else None
 
+    # Reporting supplement (cluster breakdowns & option-vs-baseline differences; pre-registered criteria untouched)
+    by_site: dict[str, list[dict[str, Any]]] = {}
+    by_day: dict[str, list[dict[str, Any]]] = {}
+    for r in simulatable_rows:
+        by_site.setdefault(r["site_id"], []).append(r)
+        by_day.setdefault(r["date"], []).append(r)
+
+    per_site_summary = [
+        {
+            "site_id": sid,
+            "n_readings": len(rows_s),
+            "n_within_limit": sum(1 for x in rows_s if x["within_limit"]),
+            "pass_rate_pct": 100.0 * sum(1 for x in rows_s if x["within_limit"]) / len(rows_s),
+            "mean_abs_error_C": sum(x["abs_error_C"] for x in rows_s) / len(rows_s),
+        }
+        for sid, rows_s in sorted(by_site.items())
+    ]
+
+    per_day_summary = [
+        {
+            "date": d_str,
+            "n_readings": len(rows_d),
+            "n_within_limit": sum(1 for x in rows_d if x["within_limit"]),
+            "pass_rate_pct": 100.0 * sum(1 for x in rows_d if x["within_limit"]) / len(rows_d),
+            "mean_abs_error_C": sum(x["abs_error_C"] for x in rows_d) / len(rows_d),
+        }
+        for d_str, rows_d in sorted(by_day.items())
+    ]
+
+    option_vs_baseline_pairs: list[dict[str, Any]] = []
+    for (d_str, hr), slot_rows in sorted(by_slot.items()):
+        baselines = [r for r in slot_rows if tuple(r["layer_ids"]) == ("bare_concrete_slab",)]
+        options = [r for r in slot_rows if tuple(r["layer_ids"]) != ("bare_concrete_slab",)]
+        for opt in options:
+            for base in baselines:
+                meas_diff = float(opt["measured_C"]) - float(base["measured_C"])
+                pred_diff = float(opt["predicted_C"]) - float(base["predicted_C"])
+                option_vs_baseline_pairs.append(
+                    {
+                        "date": d_str,
+                        "hour": hr,
+                        "option_roof": f"{opt['site_id']} ({opt['top_layer'] or '+'.join(opt['layer_ids'])})",
+                        "baseline_roof": f"{base['site_id']} (bare_concrete_slab)",
+                        "meas_diff_C": meas_diff,
+                        "pred_diff_C": pred_diff,
+                        "diff_error_C": pred_diff - meas_diff,
+                        "same_sign": (meas_diff > 0 and pred_diff > 0) or (meas_diff < 0 and pred_diff < 0),
+                    }
+                )
+
     return {
         "criteria": criteria,
         "total_rows": len(raw_rows),
@@ -630,6 +680,9 @@ def compare_field_data(
         "tape_flagged_rows": tape_flagged_rows,
         "simulatable_pairs": sim_pairs,
         "empirical_pairs": empirical_pairs,
+        "per_site_summary": per_site_summary,
+        "per_day_summary": per_day_summary,
+        "option_vs_baseline_pairs": option_vs_baseline_pairs,
         "n_simulatable": n_sim,
         "n_pointwise_agree": n_agree,
         "pct_pointwise_agree": pct_agree,
@@ -770,7 +823,49 @@ def render_field_report(
     lines.extend(
         [
             "",
-            "## 6. Statement of Limits",
+            "## 6. Reporting Supplement (Not a Change of Criteria)",
+            "",
+            "> **Non-independence warning:** Readings from the same roof (`site_id`) or the same calendar day (`date`) are **not independent** (shared concrete slab, thermal lag, and daily ERA5 grid forcing), so pooled pass rates above are **optimistic**. Pre-registered thresholds in [docs/FIELD_CRITERIA.md](../docs/FIELD_CRITERIA.md) remain unchanged.",
+            "",
+            "### 6.1 Pass Rate per Site",
+        ]
+    )
+    if res.get("per_site_summary"):
+        lines.append("| `site_id` | Readings | Within Limit | Site Pass Rate | Mean Abs Error (`°C`) |")
+        lines.append("|---|---:|---:|---:|---:|")
+        for s_row in res["per_site_summary"]:
+            lines.append(
+                f"| `{s_row['site_id']}` | `{s_row['n_readings']}` | `{s_row['n_within_limit']}` | `{s_row['pass_rate_pct']:.1f}%` | {s_row['mean_abs_error_C']:.2f} |"
+            )
+    else:
+        lines.append("*No per-site readings available yet.*")
+
+    lines.extend(["", "### 6.2 Pass Rate per Day"])
+    if res.get("per_day_summary"):
+        lines.append("| Date | Readings | Within Limit | Day Pass Rate | Mean Abs Error (`°C`) |")
+        lines.append("|---|---:|---:|---:|---:|")
+        for d_row in res["per_day_summary"]:
+            lines.append(
+                f"| `{d_row['date']}` | `{d_row['n_readings']}` | `{d_row['n_within_limit']}` | `{d_row['pass_rate_pct']:.1f}%` | {d_row['mean_abs_error_C']:.2f} |"
+            )
+    else:
+        lines.append("*No per-day readings available yet.*")
+
+    lines.extend(["", "### 6.3 Same-Day Option-minus-Baseline Pair Differences (Measured vs. Model)"])
+    if res.get("option_vs_baseline_pairs"):
+        lines.append("| Date & Hour | Option Roof | Baseline Roof | Measured (`option - baseline`, `°C`) | Model Predicted (`option - baseline`, `°C`) | Diff Error (`pred - meas`, `°C`) | Same Sign |")
+        lines.append("|---|---|---|---:|---:|---:|---|")
+        for p in res["option_vs_baseline_pairs"]:
+            lines.append(
+                f"| `{p['date']} {p['hour']:02d}:00` | `{p['option_roof']}` | `{p['baseline_roof']}` | {p['meas_diff_C']:+.1f} | {p['pred_diff_C']:+.1f} | {p['diff_error_C']:+.1f} | {'Yes' if p['same_sign'] else 'No'} |"
+            )
+    else:
+        lines.append("*No same-day option-vs-baseline simulatable pairs available yet.*")
+
+    lines.extend(
+        [
+            "",
+            "## 7. Statement of Limits",
             "- **Small sample size:** Convenience field sample covers only a small number of volunteer homes and cannot represent all urban/rural Rajasthan construction details.",
             "- **IR thermometer emissivity error:** Uncalibrated handheld IR sensors can misread white coatings and bare shiny tin roofs by several °C; divergent readings (`> 3 °C` from matte black tape) are flagged above rather than silently edited.",
             "- **Gridded ERA5 weather (~9–25 km) vs. rooftop microclimate:** Open-Meteo reanalysis misses local shading, roof parapet shelter, urban street-canyon heat, and sub-hour cloud transients.",
