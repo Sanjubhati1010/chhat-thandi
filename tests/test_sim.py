@@ -271,7 +271,7 @@ def test_d_mesh_and_timestep_convergence_table():
 
 
 def test_e_null_property_raises_named_error():
-    """(e) Unverified null values in config/layers.yaml and single missing props raise named errors."""
+    """(e) Unverified null options in config/layers.yaml and single missing props raise named errors."""
     import yaml
 
     layers_map = load_layers()
@@ -281,12 +281,46 @@ def test_e_null_property_raises_named_error():
     for extra in ("bare_concrete_slab", "white_cool_coating", "black_roof_coating", "under_slab_insulation"):
         assert extra in layers_map
 
-    assert layers_map["bare_concrete_slab"].conductivity_W_mK is None
+    # Option layers stay null and refuse simulation naming the missing property
+    assert layers_map["cool_roof_paint"].conductivity_W_mK is None
     assert layers_map["cool_roof_paint"].solar_reflectance is None
-
     with pytest.raises(LayerPropertyError) as exc_info:
-        build_assembly(["bare_concrete_slab"], validate=True)
+        build_assembly(["cool_roof_paint"], validate=True)
     assert "thickness_m" in str(exc_info.value)
+
+    # Validation layers populated in Phase C2 validate cleanly including optical_only & thermal_resistance
+    val_asm = build_assembly(
+        ["white_cool_coating", "bare_concrete_slab", "under_slab_insulation"],
+        validate=True,
+    )
+    assert val_asm.effective_outer_optical() == (0.70, 0.90)
+    assert val_asm.conduction_resistance_m2K_W() == pytest.approx(0.1524 / 1.58 + 1.94, rel=1e-6)
+
+    # Optical-only layer at index > 0 or standalone without solid layer must be rejected
+    with pytest.raises(LayerPropertyError):
+        RoofAssembly([layers_map["white_cool_coating"]], InnerBoundaryCondition()).validate()
+    with pytest.raises(LayerPropertyError):
+        RoofAssembly(
+            [layers_map["bare_concrete_slab"], layers_map["white_cool_coating"]],
+            InnerBoundaryCondition(),
+        ).validate()
+
+    # Pure resistance + optical-only stack matches analytic steady-state U-value within 0.5%
+    steady_res = run_simulation(
+        RoofAssembly(
+            [layers_map["white_cool_coating"], layers_map["bare_concrete_slab"], layers_map["under_slab_insulation"]],
+            InnerBoundaryCondition(mode="constant", air_temp_C=25.0, h_in_W_m2K=5.88),
+        ),
+        _constant_weather(hours=48, temp_C=45.0, ghi=0.0),
+        SimulationConfig(
+            dt_seconds=300.0,
+            spinup_days=7,
+            outer_film_coeff_override_W_m2K=20.0,
+            enable_longwave_sky=False,
+        ),
+    )
+    expected_u = val_asm.analytic_u_value_W_m2K(h_out_W_m2K=20.0, h_in_W_m2K=5.88)
+    assert abs(float(steady_res.q_room_in_W_m2[-1]) - expected_u * 20.0) / (expected_u * 20.0) < 0.005
 
     # Verify each required property produces an error explicitly naming that property
     for missing_prop in (

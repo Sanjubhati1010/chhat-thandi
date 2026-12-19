@@ -34,8 +34,12 @@ def summarize_evidence_state(
     null_layers: list[str] = []
 
     for lid, layer in layers_map.items():
-        needed = list(REQUIRED_THERMAL_PROPERTIES) + list(REQUIRED_OUTER_SURFACE_PROPERTIES)
-        has_null = any(getattr(layer, p) is None for p in needed[:4])
+        if layer.optical_only:
+            has_null = any(getattr(layer, p) is None for p in REQUIRED_OUTER_SURFACE_PROPERTIES)
+        elif layer.thermal_resistance_m2K_W is not None:
+            has_null = False
+        else:
+            has_null = any(getattr(layer, p) is None for p in REQUIRED_THERMAL_PROPERTIES)
         src_ok = bool(layer.source and layer.source.strip())
         conf = (layer.confidence or "").strip().lower()
         if not has_null and src_ok and conf not in ("", "unverified", "demo"):

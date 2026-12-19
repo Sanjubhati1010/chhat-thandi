@@ -1,37 +1,77 @@
-# Phase C Validation Report — Satyam Learning Center (Hyderabad, 2006)
+# Phase C2 Validation Report — Satyam Learning Center (Hyderabad, 2006)
 
-## Status: BLOCKED BY NULL MATERIAL PROPERTIES IN `config/layers.yaml`
+## Verdict: Model **partly reproduces the measurements (PRIMARY blind max outer surface temp within 9.1% / 6.5 °C and Phase II ΔT=21.4°C vs 30.1°C; SECONDARY slab/insulation interface flux diverges by up to 36.9% / 4.6 W/m²)**
 
-No synthetic or guessed material properties were substituted. Execution stopped before calibration/prediction because `config/layers.yaml` leaves required physical properties `null`.
+## 1. Calibrated Unknowns (Fitted ONLY on Phase I, Frozen for Phases II & III)
+- Effective plenum air temperature (`T_plenum` in `[20.0, 30.0] °C` per PDF p.50): **`27.50 °C`** (`interior`)
+- Under-slab insulation thermal resistance (`R_ins` in `[1.36, 2.52] m²·K/W`, prior `1.94 ±30%`): **`1.36 m²·K/W`** (`HIT BOUND`; heat capacity treated as negligible)
+- Source material properties used without tuning: `bare_concrete_slab` (`L = 0.1524 m`, `k = 1.58`, `rho = 2288`, `cp = 880`, `refl = 0.30`, `emit = 0.90`), `white_cool_coating` (`optical_only`, `refl = 0.70`, `emit = 0.90`), `black_roof_coating` (`optical_only`, `refl = 0.11`, `emit = 0.90`). Note: sensor-shield `0.85` (PDF p.34) was NOT used for any roof layer.
 
-## 1. What Was Found vs Not Found in `data/1026804.pdf`
+## 2. Primary Metric: Max Roof Outer-Surface Temperature (°C)
 
-### Found (with exact PDF & printed page citations)
-- **Site & roof area:** Satyam Learning Center (SLC) (Hyderabad, India, 2006); two adjacent buildings (`700 m²` each) — *PDF p.15 / report p.8*.
-- **Structure & slab:** G+1 concrete and brick beam-column buildings facing E-W; **`6"` (`0.1524 m`) concrete slab**, `3" thick flooring`, `3'` air-conditioning plenum, **gypsum board** false ceiling — *PDF p.31 / report p.24*.
-- **Underside insulation & sensor position:** Roof insulation is installed on the **underside of the concrete slab**; `Campbell Scientific HFT3-L` heat flux sensors sit **between the bottom surface of the concrete slab and the top of the underside roof insulation** — *PDF p.32, 34 / report p.25, 27*.
-- **Plenum temperature span:** Ceiling return plenum temperature ranges across `10 K` (**`20 °C` to `30 °C`**) — *PDF p.50 / report p.43*.
-- **Measured targets & reflectances (whole-phase maxima):** Phase I (`0.30`, `54.7 °C`, flux `12.8`/`11.0 W/m²`), Phase II (`0.70` aged / `0.80` fresh white `41.2 °C`, `12.6 W/m²`; `0.10`–`0.12` black `71.3 °C`, `21.9 W/m²`; `ΔT = 30.1 °C`), Phase III (`0.70` white `38.3`/`39.6 °C`, `7.6`/`8.6 W/m²`) — *PDF p.13–15, 36 / report p.6–8, 29*.
-- **Urban modeling coordinate box:** `17.23°N–17.56°N, 78.3°E–78.6°E` — *PDF p.79 / report p.72*.
+| Phase | Role | Roof | Measured (°C) | Predicted (°C) | Error (°C) | Error (%) |
+|---|---|---|---:|---:|---:|---:|
+| phase_1 | calibration | west | 54.7 | 52.7 | -2.0 | -3.6% |
+| phase_1 | calibration | east | 54.7 | 52.7 | -2.0 | -3.6% |
+| phase_2 | blind_validation | west | 41.2 | 43.4 | +2.2 | +5.3% |
+| phase_2 | blind_validation | east | 71.3 | 64.8 | -6.5 | -9.1% |
+| phase_3 | blind_validation | west | 38.3 | 38.9 | +0.6 | +1.5% |
+| phase_3 | blind_validation | east | 39.6 | 38.9 | -0.7 | -1.8% |
 
-### NOT Found in `data/1026804.pdf` (unknown parameters)
-- Thermal conductivity `k`, density `ρ`, specific heat `c_p`, and thermal emittance `ε` of the concrete slab, `3"` flooring/screed, white coating, and black coating.
-- Dry-film thickness of white and black coatings.
-- Material, thickness, or `R`-value of the underside roof insulation (and whether `"3\" thick flooring"` is an interior floor finish or a top roof screed).
-- Conditioned lab/plenum indoor air temperature time series or AC setpoint schedules.
-- Exact street address / lat-lon of the Satyam Learning Center campus (only the regional Hyderabad box is stated).
-- Note: Phase II lists black coating reflectance as `0.10` in Table 2 (p.8) and `0.12` in Sections 4.3 & A2.3 (p.6, p.29).
+### Cleanest Identical-Weather Test: Phase II Black minus White Max Surface Temp
+- **Measured (East black minus West white):** `30.1 °C` (`71.3 - 41.2 °C`, identical on-site weather)
+- **Predicted (Phase II East black `0.11` minus West white `0.70`):** `21.4 °C` (`64.8 - 43.4 °C`, error `-8.7 °C` / `-28.9%`)
 
-## 2. Exact Values Needed in `config/layers.yaml` to Unblock Validation
+## 3. Secondary Metric: Peak Flux at Slab/Insulation Interface (W/m²)
+*Note: Measured by `HFT3-L` sensors between bottom of concrete slab and top of under-slab insulation (PDF pp.32, 34). Sensitive to unknown plenum temperature schedules and under-slab R-value.*
 
-| Layer ID (`config/layers.yaml`) | Missing `null` Properties Needed | Purpose / Context |
-|---|---|---|
-| `bare_concrete_slab` | `thickness_m`, `conductivity_W_mK`, `density_kg_m3`, `specific_heat_J_kgK`, `solar_reflectance`, `thermal_emittance` | Phase I validation (Satyam bare concrete, 6 in reported on 1026804.pdf p.24; reflectance ~0.30 reported on p.7, thermal k/rho/cp/emittance from published concrete data) & Rajasthan baseline RCC roof |
-| `white_cool_coating` | `thickness_m`, `conductivity_W_mK`, `density_kg_m3`, `specific_heat_J_kgK`, `solar_reflectance`, `thermal_emittance` | Phase II West & Phase III West/East validation (aged reflectance ~0.70 reported on 1026804.pdf p.7-8; dry film thickness, k, rho, cp, thermal_emittance from published elastomeric/acrylic specs) |
-| `black_roof_coating` | `thickness_m`, `conductivity_W_mK`, `density_kg_m3`, `specific_heat_J_kgK`, `solar_reflectance`, `thermal_emittance` | Phase II East validation (reflectance 0.10-0.12 reported on 1026804.pdf p.6, 8, 29; film thickness, k, rho, cp, thermal_emittance from published black coating specs) |
+| Phase | Role | Roof | Measured (W/m²) | Predicted (W/m²) | Error (W/m²) | Error (%) |
+|---|---|---|---:|---:|---:|---:|
+| phase_1 | calibration | west | 12.8 | 12.1 | -0.7 | -5.6% |
+| phase_1 | calibration | east | 11.0 | 12.1 | +1.1 | +9.8% |
+| phase_2 | blind_validation | west | 12.6 | 8.0 | -4.6 | -36.9% |
+| phase_2 | blind_validation | east | 21.9 | 18.4 | -3.5 | -16.1% |
+| phase_3 | blind_validation | west | 7.6 | 5.6 | -2.0 | -26.2% |
+| phase_3 | blind_validation | east | 8.6 | 5.6 | -3.0 | -34.8% |
 
-**Optional / Calibrated Unknown Note (`under_slab_insulation`):** `thickness_m`, `conductivity_W_mK`, `density_kg_m3`, `specific_heat_J_kgK` are also `null`. If populated from a verified spec, they will be used directly; otherwise `under_slab_R` and `T_plenum` remain the Phase I calibration free parameters.
+![Measured vs Predicted Comparison](validation_plot.png)
 
-## 3. Verdict
+## 4. Sensitivity Analysis
 
-**Blocked (did not run):** Simulation validation cannot be judged credible or non-credible until the published material properties in `config/layers.yaml` are filled in.
+| Sweep | Case | Pred Max Outer Temp (°C) | Pred Peak Interface Flux (W/m²) |
+|---|---|---:|---:|
+| Reflectance -0.05 | Phase II West (white) | 45.09 | 8.74 |
+| Reflectance -0.05 | Phase II East (black) | 66.69 | 19.25 |
+| Reflectance +0.05 | Phase II West (white) | 41.76 | 7.25 |
+| Reflectance +0.05 | Phase II East (black) | 62.85 | 17.49 |
+| Air temp -1.0 C | Phase II West (white) | 42.45 | 7.37 |
+| Air temp -1.0 C | Phase II East (black) | 63.92 | 17.83 |
+| Air temp +1.0 C | Phase II West (white) | 44.30 | 8.53 |
+| Air temp +1.0 C | Phase II East (black) | 65.63 | 18.92 |
+| Concrete k = 1.30 W/(m*K) | Phase I bare | 53.41 | 11.35 |
+| Concrete k = 1.30 W/(m*K) | Phase II West (white) | 43.64 | 7.57 |
+| Concrete k = 1.30 W/(m*K) | Phase II East (black) | 65.91 | 17.41 |
+| Concrete k = 1.58 W/(m*K) | Phase I bare | 52.75 | 12.08 |
+| Concrete k = 1.58 W/(m*K) | Phase II West (white) | 43.38 | 7.95 |
+| Concrete k = 1.58 W/(m*K) | Phase II East (black) | 64.78 | 18.37 |
+| Concrete k = 2.00 W/(m*K) | Phase I bare | 52.18 | 12.88 |
+| Concrete k = 2.00 W/(m*K) | Phase II West (white) | 43.14 | 8.34 |
+| Concrete k = 2.00 W/(m*K) | Phase II East (black) | 63.70 | 19.34 |
+| Outer emittance = 0.80 | Phase I bare | 53.31 | 12.39 |
+| Outer emittance = 0.80 | Phase II West (white) | 43.75 | 8.13 |
+| Outer emittance = 0.80 | Phase II East (black) | 66.00 | 18.94 |
+| Outer emittance = 0.90 | Phase I bare | 52.75 | 12.08 |
+| Outer emittance = 0.90 | Phase II West (white) | 43.38 | 7.95 |
+| Outer emittance = 0.90 | Phase II East (black) | 64.78 | 18.37 |
+| Outer emittance = 0.95 | Phase I bare | 52.48 | 11.93 |
+| Outer emittance = 0.95 | Phase II West (white) | 43.20 | 7.86 |
+| Outer emittance = 0.95 | Phase II East (black) | 64.19 | 18.10 |
+| Black reflectance = 0.10 | Phase II East (black) | 65.16 | 18.55 |
+| Black reflectance = 0.12 | Phase II East (black) | 64.39 | 18.20 |
+
+## 5. Weakest Assumptions & Honest Discrepancies
+1. **Gridded ERA5 reanalysis vs on-site rooftop sensors:** Open-Meteo historical hourly weather at `(17.395°N, 78.450°E)` smooths local urban microclimate, wind gusts, and instantaneous 30-second pyranometer peaks (which govern whole-phase maxima).
+2. **Unknown hourly plenum schedule & `under_slab_insulation` spec:** `T_plenum` is idealized as constant over all 24 hours across a phase despite the PDF reporting `20–30 °C` swings depending on outdoor surface temp (p.43), and `R = 1.94 m²·K/W` assumes imperial `R-11` units from a general PDF footnote (p.30) with zero insulation heat capacity.
+3. **Roof slab / `3"` flooring ambiguity (PDF p.24):** Only the `6"` (`0.1524 m`) slab was modeled; whether the `"3\" thick flooring"` was floor finish below or screed above the slab is unclear in the report.
+4. **Concrete thermal emittance proxy (`0.90`) & wind convection correlation:** Emittance (`0.90`, `0.80–0.90` concrete tile proxy) and outer film law (`5.6 + 4.0*v`) were not measured directly at Satyam Learning Center.
+5. **Whole-phase peak metric vs hourly weather:** Instantaneous roof surface spikes depend heavily on peak-hour solar + low wind coincidence inside each multi-month period, whereas interface heat flux lags thermally and depends directly on interior boundary conditions.

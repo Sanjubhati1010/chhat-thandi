@@ -1,8 +1,12 @@
 # Ground-truth field validation dataset extracted from data/1026804.pdf
 # (LBNL / IIIT Hyderabad field study: Satyam Learning Center, Hyderabad, 2006).
 #
-# Metric scope: Every surface temperature and heat-flux value below is a
+# Metric scope: Every surface temperature and interface flux value below is a
 # WHOLE-PHASE MAXIMUM over the full monitoring phase, NOT a single-day peak or mean.
+#
+# PRIMARY METRIC: max roof outer-surface temperature (nearly independent of indoor assumptions).
+# SECONDARY METRIC: peak flux at slab/insulation interface (sensor mounted between bottom of
+# concrete slab and top of under-slab insulation per PDF pp.32, 34).
 
 site:
   name: "Satyam Learning Center (SLC)"
@@ -28,20 +32,20 @@ construction_found_in_pdf:
   flooring_thickness_note: "Report states 'thickness of the slab is 6\" and it has 3\" thick flooring' without clarifying roof vs floor topping or thermal properties"
   plenum_height_ft: 3
   false_ceiling: "gypsum board"
-  underside_insulation: "Roof insulation attached to underside of concrete roof slab; thickness, material, and R-value NOT reported"
-  heat_flux_sensor_location: "Campbell Scientific HFT3-L placed between bottom surface of concrete roof slab and top of underside roof insulation, positive downward"
+  underside_insulation: "Roof insulation attached to underside of concrete roof slab; thickness and material NOT reported (PDF p.30 mentions R11 prior note, imperial units assumed)"
+  heat_flux_sensor_location: "Campbell Scientific HFT3-L mounted between bottom surface of concrete roof slab and top of under-slab insulation, positive downward (flux at slab/insulation interface)"
+  sensor_shield_emissivity_note: "0.85 emissivity reported on PDF p.34 belongs solely to the white sensor shield tape on the aspirated air probe, NOT any roof coating"
   plenum_temperature_range_C: [20.0, 30.0]
   indoor_schedule_note: "Hourly indoor/plenum setpoints NOT tabulated in text (monitored 9AM-5PM weekdays reported in Table 2 energy analysis)"
   citations:
     - "data/1026804.pdf PDF p.14-15 / report p.7-8 (Table 1 & Table 2)"
-    - "data/1026804.pdf PDF p.31-32 / report p.24-25 (Attachment 2 A2.1 & Table 6)"
+    - "data/1026804.pdf PDF p.30-32 / report p.23-25 (Attachment 2 A2.1, R11 note & Table 6)"
     - "data/1026804.pdf PDF p.34 / report p.27 (Section 2.2.3 & 2.2.6)"
     - "data/1026804.pdf PDF p.50 / report p.43 (Figure 17 text summary)"
 
-unknown_parameters_for_phase_1_calibration_only:
-  - "Effective inner boundary resistance / under-slab insulation R_ins [m^2*K/W]"
-  - "Effective plenum/indoor air boundary temperature T_in [C]"
-  - "Effective slab thermal properties if distinct from published concrete values"
+calibration_bounds_phase_1_only:
+  plenum_temp_C_range: [20.0, 30.0]
+  under_slab_R_m2K_W_range: [1.36, 2.52] # prior 1.94 +-30%
 
 phases:
   phase_1:
@@ -57,18 +61,18 @@ phases:
     buildings:
       west:
         surface_state: "bare_concrete"
-        layer_ids: ["bare_concrete_slab"]
+        layer_ids: ["bare_concrete_slab", "under_slab_insulation"]
         reported_reflectance: 0.30
         max_surface_temp_C: 54.7
-        peak_ceiling_flux_W_m2: 12.8
-        avg_daytime_9_to_5_flux_W_m2: 2.2
+        peak_flux_slab_insulation_interface_W_m2: 12.8
+        avg_daytime_9_to_5_interface_flux_W_m2: 2.2
       east:
         surface_state: "bare_concrete"
-        layer_ids: ["bare_concrete_slab"]
+        layer_ids: ["bare_concrete_slab", "under_slab_insulation"]
         reported_reflectance: 0.30
         max_surface_temp_C: 54.7
-        peak_ceiling_flux_W_m2: 11.0
-        avg_daytime_9_to_5_flux_W_m2: 2.8
+        peak_flux_slab_insulation_interface_W_m2: 11.0
+        avg_daytime_9_to_5_interface_flux_W_m2: 2.8
 
   phase_2:
     label: "Phase II Post-coating (West white aged 0.70, East black 0.10-0.12)"
@@ -84,21 +88,21 @@ phases:
     buildings:
       west:
         surface_state: "white_cool_coating"
-        layer_ids: ["white_cool_coating", "bare_concrete_slab"]
+        layer_ids: ["white_cool_coating", "bare_concrete_slab", "under_slab_insulation"]
         reported_reflectance: 0.70
         fresh_reflectance_note: "0.80 fresh (p.7-8), aged 0.70 used for phase validation"
         max_surface_temp_C: 41.2
-        peak_ceiling_flux_W_m2: 12.6
-        avg_daytime_9_to_5_flux_W_m2: 3.6
+        peak_flux_slab_insulation_interface_W_m2: 12.6
+        avg_daytime_9_to_5_interface_flux_W_m2: 3.6
       east:
         surface_state: "black_roof_coating"
-        layer_ids: ["black_roof_coating", "bare_concrete_slab"]
+        layer_ids: ["black_roof_coating", "bare_concrete_slab", "under_slab_insulation"]
         reported_reflectance: 0.11
         reported_reflectance_range: [0.10, 0.12]
         reflectance_note: "Table 2 p.8 lists 0.10; Sections 4.3 (p.6) and A2.3 (p.29) list 0.12"
         max_surface_temp_C: 71.3
-        peak_ceiling_flux_W_m2: 21.9
-        avg_daytime_9_to_5_flux_W_m2: 9.7
+        peak_flux_slab_insulation_interface_W_m2: 21.9
+        avg_daytime_9_to_5_interface_flux_W_m2: 9.7
 
   phase_3:
     label: "Phase III Post-coating (both white 0.70)"
@@ -113,15 +117,15 @@ phases:
     buildings:
       west:
         surface_state: "white_cool_coating"
-        layer_ids: ["white_cool_coating", "bare_concrete_slab"]
+        layer_ids: ["white_cool_coating", "bare_concrete_slab", "under_slab_insulation"]
         reported_reflectance: 0.70
         max_surface_temp_C: 38.3
-        peak_ceiling_flux_W_m2: 7.6
-        avg_daytime_9_to_5_flux_W_m2: 0.1
+        peak_flux_slab_insulation_interface_W_m2: 7.6
+        avg_daytime_9_to_5_interface_flux_W_m2: 0.1
       east:
         surface_state: "white_cool_coating"
-        layer_ids: ["white_cool_coating", "bare_concrete_slab"]
+        layer_ids: ["white_cool_coating", "bare_concrete_slab", "under_slab_insulation"]
         reported_reflectance: 0.70
         max_surface_temp_C: 39.6
-        peak_ceiling_flux_W_m2: 8.6
-        avg_daytime_9_to_5_flux_W_m2: 0.8
+        peak_flux_slab_insulation_interface_W_m2: 8.6
+        avg_daytime_9_to_5_interface_flux_W_m2: 0.8

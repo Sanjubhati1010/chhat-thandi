@@ -162,9 +162,16 @@ def evaluate_stack_trust(
             unsourced.append(lid)
             continue
 
-        req = list(REQUIRED_THERMAL_PROPERTIES)
-        if idx == 0:
-            req.extend(REQUIRED_OUTER_SURFACE_PROPERTIES)
+        if layer.optical_only:
+            req = list(REQUIRED_OUTER_SURFACE_PROPERTIES)
+        elif layer.thermal_resistance_m2K_W is not None:
+            req = ["thermal_resistance_m2K_W"]
+            if idx == 0:
+                req.extend(REQUIRED_OUTER_SURFACE_PROPERTIES)
+        else:
+            req = list(REQUIRED_THERMAL_PROPERTIES)
+            if idx == 0:
+                req.extend(REQUIRED_OUTER_SURFACE_PROPERTIES)
 
         for prop in req:
             if getattr(layer, prop) is None:

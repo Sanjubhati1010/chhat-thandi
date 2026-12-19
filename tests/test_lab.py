@@ -128,9 +128,13 @@ def test_trust_badge_disabled_on_null_properties_or_bad_verdict(tmp_path: Path):
     assert statuses_null["cool_roof_paint"].verified is False
     assert "cool_roof_paint.solar_reflectance" in statuses_null["cool_roof_paint"].missing_properties
 
-    # Case 4: default repo files (null properties & BLOCKED report) -> ALL disabled
+    # Case 4: default repo files after Phase C2 -> baseline bare_concrete_slab is verified,
+    # while all 8 null-property cooling options stay disabled
     real_statuses = evaluate_all_lab_trust()
-    assert all(not st_obj.verified for st_obj in real_statuses.values())
+    assert real_statuses["bare_concrete_slab"].verified is True
+    for oid, st_obj in real_statuses.items():
+        if oid != "bare_concrete_slab":
+            assert st_obj.verified is False
 
 
 def test_fan_cooler_no_rupees_and_ac_separate_from_lbnl():

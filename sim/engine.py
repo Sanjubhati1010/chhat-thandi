@@ -169,24 +169,49 @@ def _discretize_assembly(
     assembly: RoofAssembly,
     target_dx_m: float,
     min_cells_per_layer: int,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Split each layer into uniform finite volumes; return dx, k, rho*cp, and K_internal."""
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float, float]:
+    """Split each solid layer into uniform finite volumes.
+
+    Optical-only layers contribute zero thermal resistance/capacitance (their reflectance
+    and emittance override the outer surface). Layers defined by ``thermal_resistance_m2K_W``
+    contribute pure thermal resistance with negligible heat capacity either at interior
+    interfaces, at the outer face, or below the innermost solid layer (``trailing_r_inner``).
+
+    Returns (dx_arr, k_arr, cap_arr, k_iface, leading_r_outer, trailing_r_inner).
+    """
     dx_list: list[float] = []
     k_list: list[float] = []
     cap_list: list[float] = []
+    gap_r_before_cell: dict[int, float] = {}
+    pending_r = 0.0
+    leading_r_outer = 0.0
 
     for layer in assembly.layers:
+        if layer.optical_only:
+            continue
+        if layer.thermal_resistance_m2K_W is not None:
+            r_val = float(layer.thermal_resistance_m2K_W)
+            if not dx_list:
+                leading_r_outer += r_val
+            else:
+                pending_r += r_val
+            continue
+
         L = float(layer.thickness_m)  # type: ignore[arg-type]
         k = float(layer.conductivity_W_mK)  # type: ignore[arg-type]
         rho = float(layer.density_kg_m3)  # type: ignore[arg-type]
         cp = float(layer.specific_heat_J_kgK)  # type: ignore[arg-type]
         n_cells = max(min_cells_per_layer, int(np.ceil(L / target_dx_m)))
         dx = L / n_cells
+        if pending_r > 0.0 and dx_list:
+            gap_r_before_cell[len(dx_list)] = pending_r
+            pending_r = 0.0
         for _ in range(n_cells):
             dx_list.append(dx)
             k_list.append(k)
             cap_list.append(rho * cp * dx)
 
+    trailing_r_inner = pending_r
     dx_arr = np.asarray(dx_list, dtype=float)
     k_arr = np.asarray(k_list, dtype=float)
     cap_arr = np.asarray(cap_list, dtype=float)
@@ -194,11 +219,13 @@ def _discretize_assembly(
     # Inter-cell conductance between centers i and i+1 preserves exact serial resistance.
     if dx_arr.size > 1:
         r_iface = 0.5 * (dx_arr[:-1] / k_arr[:-1]) + 0.5 * (dx_arr[1:] / k_arr[1:])
+        for cell_idx, extra_r in gap_r_before_cell.items():
+            r_iface[cell_idx - 1] += extra_r
         k_iface = 1.0 / r_iface
     else:
         k_iface = np.empty(0, dtype=float)
 
-    return dx_arr, k_arr, cap_arr, k_iface
+    return dx_arr, k_arr, cap_arr, k_iface, leading_r_outer, trailing_r_inner
 
 
 def _resample_hourly_to_steps(
@@ -285,19 +312,22 @@ def run_simulation(
     sub_main = _resample_hourly_to_steps(hourly_weather, t_in_hourly, cfg.dt_seconds)
     sub_all, spinup_steps = _prepend_spinup(sub_main, cfg.spinup_days, cfg.dt_seconds)
 
-    dx_arr, k_arr, cap_arr, k_iface = _discretize_assembly(
+    dx_arr, k_arr, cap_arr, k_iface, leading_r_outer, trailing_r_inner = _discretize_assembly(
         assembly, cfg.target_dx_m, cfg.min_cells_per_layer
     )
     m = dx_arr.size
 
-    # Half-cell conductances at outer surface (x=0) and inner surface (x=L_total)
-    k_surf_out = 2.0 * k_arr[0] / dx_arr[0]
-    k_surf_in = 2.0 * k_arr[-1] / dx_arr[-1]
+    # Half-cell conductances at outermost solid boundary and innermost solid boundary.
+    # Pure-resistive layers with negligible heat capacity sit cleanly in series.
+    r_surf_out = (0.5 * dx_arr[0] / k_arr[0]) + leading_r_outer
+    k_surf_out = 1.0 / r_surf_out
+    k_surf_in_solid = 2.0 * k_arr[-1] / dx_arr[-1]
     h_in = float(assembly.inner_boundary.h_in_W_m2K)
-    u_in_cell = 1.0 / ((1.0 / h_in) + (1.0 / k_surf_in))
+    r_inner_downstream = trailing_r_inner + (1.0 / h_in)
+    u_in_cell = 1.0 / (r_inner_downstream + (1.0 / k_surf_in_solid))
 
-    solar_abs = 1.0 - float(assembly.layers[0].solar_reflectance)  # type: ignore[arg-type]
-    emittance = float(assembly.layers[0].thermal_emittance)  # type: ignore[arg-type]
+    outer_refl, emittance = assembly.effective_outer_optical()
+    solar_abs = 1.0 - outer_refl
 
     # Precompute exterior air & sky forcing arrays
     t_air = sub_all["t_air_C"]
@@ -416,7 +446,11 @@ def run_simulation(
             + (1.0 - theta) * prev_u_ext * (prev_t_ext_eff - float(t_cells[0]))
         )
         t_s_out_final = t_s_out_cur
-        t_s_in_final = (h_in * t_room_cur + k_surf_in * float(t_next[-1])) / (h_in + k_surf_in)
+        # Slab underside / inner-face temperature (above any trailing_r_inner insulation)
+        g_downstream = 1.0 / r_inner_downstream
+        t_s_in_final = (g_downstream * t_room_cur + k_surf_in_solid * float(t_next[-1])) / (
+            g_downstream + k_surf_in_solid
+        )
         q_room_step = (
             u_in_cell * (float(t_next[-1]) - t_room_cur)
             if theta == 1.0

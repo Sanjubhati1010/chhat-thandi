@@ -9,50 +9,53 @@ layers:
   # --- Baseline structural & coating layers for validation and Rajasthan roofs ---
   - id: "bare_concrete_slab"
     name: "Bare Reinforced Cement Concrete (RCC) roof slab"
-    thickness_m: null
-    conductivity_W_mK: null
-    density_kg_m3: null
-    specific_heat_J_kgK: null
-    solar_reflectance: null
-    thermal_emittance: null
-    source: null
-    confidence: "unverified"
+    thickness_m: 0.1524            # LBNL report, PDF p.31 (6 in)
+    conductivity_W_mK: 1.58        # BEE BEEP Camp 2020 table (RCC); range: 1.3-2.0 W/(m*K) other sources
+    density_kg_m3: 2288            # BEE BEEP Camp 2020 table
+    specific_heat_J_kgK: 880       # BEE BEEP Camp 2020 table (0.88 kJ/kgK)
+    solar_reflectance: 0.30        # LBNL report Phase I
+    thermal_emittance: 0.90        # PROXY from concrete tile range: 0.80-0.90 (LBNL Heat Island Group / CoolCalifornia); low confidence
+    source: "LBNL 1026804.pdf (PDF p.31, Phase I); BEE BEEP Camp 2020 table (RCC); LBNL Heat Island Group / CoolCalifornia proxy"
+    confidence: "medium; emittance low"
     needed_for: "Phase I validation (Satyam bare concrete, 6 in reported on 1026804.pdf p.24; reflectance ~0.30 reported on p.7, thermal k/rho/cp/emittance from published concrete data) & Rajasthan baseline RCC roof"
 
   - id: "white_cool_coating"
     name: "High-albedo White Cool Roof Coating layer"
+    optical_only: true
     thickness_m: null
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
-    solar_reflectance: null
-    thermal_emittance: null
-    source: null
-    confidence: "unverified"
+    solar_reflectance: 0.70        # LBNL report, aged (fresh 0.80)
+    thermal_emittance: 0.90        # LBNL/DOE reference white E=0.90; range: 0.85-0.90 for liquid-applied coatings
+    source: "LBNL 1026804.pdf (aged 0.70, fresh 0.80); LBNL/DOE reference white E=0.90 (liquid-applied coatings 0.85-0.90)"
+    confidence: "medium"
     needed_for: "Phase II West & Phase III West/East validation (aged reflectance ~0.70 reported on 1026804.pdf p.7-8; dry film thickness, k, rho, cp, thermal_emittance from published elastomeric/acrylic specs)"
 
   - id: "black_roof_coating"
     name: "Low-albedo Black Roof Coating layer"
+    optical_only: true
     thickness_m: null
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
-    solar_reflectance: null
-    thermal_emittance: null
-    source: null
-    confidence: "unverified"
+    solar_reflectance: 0.11        # LBNL report range: 0.10 (Table 2) to 0.12 (text); midpoint, sensitivity covers both
+    thermal_emittance: 0.90        # LBNL/DOE reference black E=0.90
+    source: "LBNL 1026804.pdf (0.10 Table 2, 0.12 text); LBNL/DOE reference black E=0.90"
+    confidence: "medium"
     needed_for: "Phase II East validation (reflectance 0.10-0.12 reported on 1026804.pdf p.6, 8, 29; film thickness, k, rho, cp, thermal_emittance from published black coating specs)"
 
   - id: "under_slab_insulation"
     name: "Under-slab Roof Insulation layer (unspecified material in 1026804.pdf)"
+    thermal_resistance_m2K_W: 1.94 # prior only: 'R11 roof insulation' note, LBNL PDF p.30 (range: 1.36-2.52 m2K/W = prior 1.94 +-30%); imperial units assumed (units not stated); calibrated within bounds
     thickness_m: null
     conductivity_W_mK: null
     density_kg_m3: null
     specific_heat_J_kgK: null
     solar_reflectance: null
     thermal_emittance: null
-    source: null
-    confidence: "unverified"
+    source: "LBNL 1026804.pdf PDF p.30 ('R11 roof insulation' note; imperial units assumed; range 1.36-2.52 m2K/W calibrated on Phase I)"
+    confidence: "low"
     needed_for: "Satyam Learning Center roof stack below concrete slab (1026804.pdf p.25, 27 notes insulation under roof above plenum without giving material/thickness/R-value; may calibrate R-value only on Phase I)"
 
   # --- All 16 options from config/materials.yaml ---

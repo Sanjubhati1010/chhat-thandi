@@ -13,8 +13,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 APP_PATH = str(BASE_DIR / "app.py")
 
 
-def test_evidence_page_blocked_live_repo_state(monkeypatch):
-    """Evidence page renders BLOCKED validation report, all credits, limits, and 7-page table."""
+def test_evidence_page_live_repo_state(monkeypatch):
+    """Evidence page renders live Phase C2 report, plot, 4 sourced/16 null layers, credits, and 7-page table."""
     import ui.state as ui_state
 
     monkeypatch.setattr(
@@ -25,10 +25,11 @@ def test_evidence_page_blocked_live_repo_state(monkeypatch):
     monkeypatch.setattr(ui_state, "is_feature_enabled", lambda flag, *a, **k: flag == "evidence")
 
     summary = summarize_evidence_state()
-    assert summary["validation_passed"] is False
-    assert summary["is_blocked"] is True
-    assert summary["sourced_count"] == 0
-    assert summary["null_count"] >= 20
+    assert summary["validation_passed"] is True
+    assert summary["is_blocked"] is False
+    assert summary["plot_exists"] is True
+    assert summary["sourced_count"] == 4
+    assert summary["null_count"] == 16
 
     at = AppTest.from_file(APP_PATH, default_timeout=120)
     at.run()
@@ -36,7 +37,7 @@ def test_evidence_page_blocked_live_repo_state(monkeypatch):
 
     assert len(at.exception) == 0
     md_all = "\n".join(m.value for m in at.markdown)
-    assert "BLOCKED BY NULL MATERIAL PROPERTIES" in md_all
+    assert "partly reproduces the measurements" in md_all
     assert "NDMA" in md_all and "TARU" in md_all and "LBNL" in md_all and "Open-Meteo" in md_all
     assert "ERA5" in md_all
     assert "1-D" in md_all
