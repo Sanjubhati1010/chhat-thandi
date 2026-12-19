@@ -1,18 +1,17 @@
-"""Unit & AppTest checks for Phase D (app_pages/lab.py & ui/lab_logic.py)."""
+"""Unit & AppTest checks for Phase D + Phase C3 honesty gates (app_pages/lab.py & ui/lab_logic.py)."""
 
 from __future__ import annotations
 
 import math
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
-import pytest
 from streamlit.testing.v1 import AppTest
 
 from sim.engine import SimulationResult
 from ui.lab_logic import (
     compute_ac_physics_vs_lbnl,
+    compute_blind_temp_error_band,
     evaluate_all_lab_trust,
     parse_validation_verdict,
 )
@@ -128,8 +127,7 @@ def test_trust_badge_disabled_on_null_properties_or_bad_verdict(tmp_path: Path):
     assert statuses_null["cool_roof_paint"].verified is False
     assert "cool_roof_paint.solar_reflectance" in statuses_null["cool_roof_paint"].missing_properties
 
-    # Case 4: default repo files after Phase C2 -> baseline bare_concrete_slab is verified,
-    # while all 8 null-property cooling options stay disabled
+    # Case 4: default repo files -> baseline concrete is verified, all 8 null cooling options stay disabled
     real_statuses = evaluate_all_lab_trust()
     assert real_statuses["bare_concrete_slab"].verified is True
     for oid, st_obj in real_statuses.items():
@@ -137,55 +135,37 @@ def test_trust_badge_disabled_on_null_properties_or_bad_verdict(tmp_path: Path):
             assert st_obj.verified is False
 
 
-def test_fan_cooler_no_rupees_and_ac_separate_from_lbnl():
-    """Fan/cooler shows comfort only (no rupees); AC keeps COP range separate from LBNL."""
-    fan_out = compute_ac_physics_vs_lbnl(
-        option_id="cool_roof_paint",
-        baseline_heat_gain_kwh_m2_day=1.3,
-        option_heat_gain_kwh_m2_day=0.7,
-        roof_area_sqft=500.0,
-        tariff_rs_per_kwh=8.0,
-        cooling="fan",
-        roof_is_dark=True,
-        insulated="no",
-        roof_type="RCC flat",
-        budget_rs=30000.0,
-        monthly_bill_rs=3000.0,
-    )
-    assert fan_out["show_rupees"] is False
-    assert fan_out["physics_ac_estimate"] is None
-    assert fan_out["lbnl_study_estimate"] is None
+def test_flux_rupee_disabled_and_blind_error_band_computed():
+    """Phase C3 gate: flux-based COP/rupees stay disabled; blind error band equals 6.5 C."""
+    for cooling_mode in ("fan", "cooler", "ac"):
+        out = compute_ac_physics_vs_lbnl(
+            option_id="cool_roof_paint",
+            baseline_heat_gain_kwh_m2_day=1.3,
+            option_heat_gain_kwh_m2_day=0.7,
+            roof_area_sqft=500.0,
+            tariff_rs_per_kwh=8.0,
+            cooling=cooling_mode,
+            roof_is_dark=True,
+            insulated="no",
+            roof_type="RCC flat",
+            budget_rs=30000.0,
+            monthly_bill_rs=3000.0,
+        )
+        assert out["show_rupees"] is False
+        assert out["physics_ac_estimate"] is None
 
-    ac_out = compute_ac_physics_vs_lbnl(
-        option_id="cool_roof_paint",
-        baseline_heat_gain_kwh_m2_day=1.3,
-        option_heat_gain_kwh_m2_day=0.7,
-        roof_area_sqft=500.0,
-        tariff_rs_per_kwh=8.0,
-        cooling="ac",
-        roof_is_dark=True,
-        insulated="no",
-        roof_type="RCC flat",
-        budget_rs=30000.0,
-        monthly_bill_rs=3000.0,
-    )
-    assert ac_out["show_rupees"] is True
-    assert ac_out["physics_ac_estimate"]["is_assumption"] is True
-    assert ac_out["physics_ac_estimate"]["cop_min"] == 2.5
-    assert ac_out["physics_ac_estimate"]["cop_max"] == 3.2
-    # LBNL benchmark stays strictly untouched as calc/savings.py annual range (7432.24 - 8175.44)
-    assert ac_out["lbnl_study_estimate"]["min"] == pytest.approx(7432.24, rel=1e-3)
-    assert ac_out["lbnl_study_estimate"]["max"] == pytest.approx(8175.44, rel=1e-3)
+    band_c = compute_blind_temp_error_band()
+    assert band_c == 6.5
 
 
-def test_lab_apptest_disabled_by_null_and_verified_ac_and_fan_with_mocked_engine(tmp_path: Path, monkeypatch):
-    """AppTest checks disabled state when null/blocked AND verified AC/Fan runs with mocked engine."""
+def test_lab_apptest_honesty_gates_error_band_and_disabled_options(tmp_path: Path, monkeypatch):
+    """AppTest checks: scope banner always shown, zero flux/rupee numbers, ±6.5 C error band, null options disabled."""
     import sim.engine as sim_engine
     import sim.layers as sim_layers
     import ui.lab_logic as lab_logic
     import ui.state as ui_state
 
-    # Turn flag on ONLY inside test monkeypatch (config/settings.yaml stays false)
+    # Enable ONLY inside test monkeypatch (config/settings.yaml stays false)
     monkeypatch.setattr(
         ui_state,
         "load_feature_flags",
@@ -193,7 +173,7 @@ def test_lab_apptest_disabled_by_null_and_verified_ac_and_fan_with_mocked_engine
     )
     monkeypatch.setattr(ui_state, "is_feature_enabled", lambda flag, *a, **k: flag == "lab")
 
-    # 1. With real config/layers.yaml (all null) & BLOCKED report, all options are disabled
+    # 1. With real config/layers.yaml (8 options null), null options are disabled & scope notice shown
     at_blocked = AppTest.from_file(APP_PATH, default_timeout=120)
     at_blocked.session_state[PROFILE_SESSION_KEY] = RoofProfile(
         roof_type="RCC flat",
@@ -209,8 +189,17 @@ def test_lab_apptest_disabled_by_null_and_verified_ac_and_fan_with_mocked_engine
     at_blocked.switch_page("app_pages/lab.py").run()
     assert len(at_blocked.exception) == 0
     assert any("अभी कोई भी विकल्प सिमुलेशन के लिए सत्यापित नहीं है" in w.value for w in at_blocked.warning)
+    assert any("केवल एक स्थान (हैदराबाद की दफ्तर इमारतें)" in m.value for m in at_blocked.markdown)
 
-    # 2. Now provide sourced properties + passing validation report -> run mocked engine
+    # Check exact English scope warning text when toggled to English even with null options
+    at_blocked.segmented_control(key="lang_toggle").set_value("en").run()
+    assert any(
+        "validated at one site (Hyderabad office buildings), hot-season maxima only; not validated for Rajasthan or for non-slab options"
+        in m.value
+        for m in at_blocked.markdown
+    )
+
+    # 2. Mocked engine with verified layers -> temperature curves + ±6.5 C blind band, ZERO flux/rupee outputs
     layers_file = tmp_path / "layers.yaml"
     report_file = tmp_path / "validation_report.md"
     _write_sample_layers(layers_file, source="IS 3792 / ASTM", confidence="verified", include_null=False)
@@ -222,6 +211,7 @@ def test_lab_apptest_disabled_by_null_and_verified_ac_and_fan_with_mocked_engine
         "evaluate_all_lab_trust",
         lambda **kwargs: real_eval(layers_path=layers_file, validation_report_path=report_file),
     )
+    monkeypatch.setattr(lab_logic, "compute_blind_temp_error_band", lambda: 6.5)
 
     real_load = sim_layers.load_layers
     monkeypatch.setattr(sim_layers, "load_layers", lambda path=None: real_load(layers_file))
@@ -234,7 +224,6 @@ def test_lab_apptest_disabled_by_null_and_verified_ac_and_fan_with_mocked_engine
 
     monkeypatch.setattr(sim_engine, "run_simulation", _mock_run_simulation)
 
-    # 2a. AC profile: shows separate COP assumption card AND LBNL range card
     at = AppTest.from_file(APP_PATH, default_timeout=120)
     at.session_state[PROFILE_SESSION_KEY] = RoofProfile(
         roof_type="RCC flat",
@@ -248,30 +237,19 @@ def test_lab_apptest_disabled_by_null_and_verified_ac_and_fan_with_mocked_engine
     )
     at.run()
     at.switch_page("app_pages/lab.py").run()
+    at.segmented_control(key="lang_toggle").set_value("en").run()
     at.button(key="lab_run_btn").click().run()
 
     assert len(at.exception) == 0
     md_all = "\n".join(m.value for m in at.markdown)
-    assert "COP 2.5" in md_all and "LBNL / IIIT" in md_all
-    assert "₹7,432.24 - ₹8,175.44" in md_all
-
-    # 2b. Fan profile: shows ONLY temperature/hours comfort notice, ZERO rupee outputs
-    at.session_state[PROFILE_SESSION_KEY] = RoofProfile(
-        roof_type="RCC flat",
-        area_sqft=500.0,
-        budget_rs=30000.0,
-        monthly_bill_rs=3000.0,
-        tariff=8.0,
-        dark=True,
-        insulated="no",
-        cooling="fan",
-    )
-    at.run()
-    at.button(key="lab_run_btn").click().run()
-
-    assert len(at.exception) == 0
+    cap_all = "\n".join(c.value for c in at.caption)
     info_all = "\n".join(i.value for i in at.info)
-    md_fan = "\n".join(m.value for m in at.markdown)
-    assert "रुपये की बचत कभी नहीं जोड़ी जाती" in info_all
-    assert "COP" not in md_fan
-    assert "₹7,432.24" not in md_fan
+
+    assert "validated at one site (Hyderabad office buildings)" in md_all
+    assert "±6.5 °C" in cap_all
+    assert "validation_report.md" in cap_all
+    assert "rupee/COP estimates are disabled" in info_all
+    # Strict gate: ZERO COP, ZERO kWh/m2/day, ZERO flux-based rupee numbers
+    assert "kWh/m²/day" not in md_all
+    assert "₹7,432" not in md_all
+    assert "COP 2.5" not in md_all

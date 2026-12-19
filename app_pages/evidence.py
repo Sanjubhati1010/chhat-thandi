@@ -25,9 +25,20 @@ def summarize_evidence_state(
     plot_path: Path = DEFAULT_VALIDATION_PLOT_PATH,
     layers_path: Path = DEFAULT_LAYERS_PATH,
 ) -> dict[str, Any]:
-    """Read live validation report, plot availability, and layers.yaml sourcing status."""
+    """Read live validation report, plot, exploration_*.md files, and layers.yaml sourcing status."""
     val_passed, verdict_text = parse_validation_verdict(report_path)
     report_md = report_path.read_text(encoding="utf-8") if report_path.exists() else ""
+    reports_dir = report_path.parent
+    exploration_reports: list[dict[str, str]] = []
+    if reports_dir.exists():
+        posthoc_files = sorted(reports_dir.glob("exploration_*.md"))
+        hourly_path = reports_dir / "hourly_figures_table.md"
+        if hourly_path.exists():
+            posthoc_files.append(hourly_path)
+        for exp_path in posthoc_files:
+            exploration_reports.append(
+                {"filename": exp_path.name, "content": exp_path.read_text(encoding="utf-8")}
+            )
 
     layers_map = load_layers(layers_path)
     sourced_sources: list[str] = []
@@ -47,12 +58,15 @@ def summarize_evidence_state(
         else:
             null_layers.append(lid)
 
+    verdict_low = verdict_text.lower()
     return {
         "validation_passed": val_passed,
         "verdict_text": verdict_text,
-        "is_blocked": "blocked" in verdict_text.lower() or "missing" in verdict_text.lower(),
-        "is_does_not": "does not" in verdict_text.lower(),
+        "is_blocked": "blocked" in verdict_low or "missing" in verdict_low,
+        "is_partly": "partly" in verdict_low,
+        "is_does_not": "does not" in verdict_low,
         "report_md": report_md,
+        "exploration_reports": exploration_reports,
         "plot_exists": plot_path.exists(),
         "plot_path": plot_path,
         "total_layers": len(layers_map),
@@ -84,14 +98,27 @@ def render_evidence_page(
 
     with card(key="evidence_validation_card"):
         section_header(s["evidence_val_title"], icon=":material/science:")
-        if ev["validation_passed"]:
-            badge(s["evidence_badge_pass"], icon=":material/verified:", color="green")
-        elif ev["is_blocked"]:
+        if ev["is_blocked"]:
             badge(s["evidence_badge_blocked"], icon=":material/block:", color="orange")
+        elif ev["is_partly"]:
+            badge(s["evidence_badge_partly"], icon=":material/warning:", color="orange")
+        elif ev["validation_passed"]:
+            badge(s["evidence_badge_pass"], icon=":material/verified:", color="green")
         else:
             badge(s["evidence_badge_failed"], icon=":material/error:", color="red")
 
         st.markdown(f"**{ev['verdict_text']}**")
+        st.info(s["evidence_predeclared_note"], icon=":material/flag:")
+
+        if not ev["is_blocked"]:
+            warning_callout(
+                s["evidence_main_weakness_title"],
+                [s["evidence_main_weakness_body"]],
+                key="evidence_weakness_box",
+                icon=":material/warning:",
+            )
+            st.markdown(f"**{s['evidence_hypotheses_title']}**")
+            st.markdown("\n".join(f"- {h}" for h in s["evidence_hypotheses_items"]))
 
         if ev["report_md"]:
             st.markdown(ev["report_md"])
@@ -100,6 +127,16 @@ def render_evidence_page(
 
         if ev["plot_exists"]:
             st.image(str(ev["plot_path"]), caption=s["evidence_plot_caption"])
+
+    if ev["exploration_reports"]:
+        with st.expander(
+            s["evidence_posthoc_expander"],
+            icon=":material/science:",
+            expanded=False,
+        ):
+            for exp in ev["exploration_reports"]:
+                st.markdown(f"### {exp['filename']}")
+                st.markdown(exp["content"])
 
     with card(key="evidence_sources_card"):
         section_header(s["evidence_sources_title"], icon=":material/menu_book:")

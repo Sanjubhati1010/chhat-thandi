@@ -144,6 +144,34 @@ def parse_validation_verdict(
     return False, re.sub(r"[`*]+", "", verdict_line).strip()
 
 
+def compute_blind_temp_error_band(
+    report_path: Path = DEFAULT_VALIDATION_REPORT_PATH,
+) -> float | None:
+    """Return worst absolute blind outer-surface temperature error [C] from validation_report.md."""
+    if not report_path.exists():
+        return None
+    text = report_path.read_text(encoding="utf-8")
+    in_primary = False
+    max_abs_err: float | None = None
+    for line in text.splitlines():
+        s_line = line.strip()
+        if s_line.startswith("## 2. Primary Metric"):
+            in_primary = True
+            continue
+        if in_primary and s_line.startswith("## "):
+            break
+        if in_primary and s_line.startswith("|") and "blind_validation" in s_line:
+            cells = [c.strip() for c in s_line.strip("|").split("|")]
+            # Columns: Phase | Role | Roof | Measured (C) | Predicted (C) | Error (C) | Error (%)
+            if len(cells) >= 6:
+                try:
+                    err_c = abs(float(cells[5]))
+                    max_abs_err = err_c if max_abs_err is None else max(max_abs_err, err_c)
+                except ValueError:
+                    continue
+    return max_abs_err
+
+
 def evaluate_stack_trust(
     spec: LabOptionSpec,
     layers_map: dict[str, MaterialLayer],
@@ -285,55 +313,13 @@ def compute_ac_physics_vs_lbnl(
     budget_rs: float,
     monthly_bill_rs: float,
 ) -> dict[str, Any]:
-    """Return cooling-mode appropriate economics.
-
-    - fan / cooler: strictly comfort-only (`show_rupees=False`, NO electricity or rupee estimates).
-    - ac: returns BOTH a separate physics COP-assumption estimate range AND (if available)
-      the LBNL-based study range from calc/savings.py side-by-side, never merged.
-    """
-    cooling_norm = (cooling or "").strip().lower()
-    if cooling_norm in ("fan", "cooler"):
-        return {
-            "show_rupees": False,
-            "physics_ac_estimate": None,
-            "lbnl_study_estimate": None,
-        }
-
-    area_m2 = float(roof_area_sqft) / SQFT_PER_M2
-    thermal_drop_kwh_m2_day = max(0.0, float(baseline_heat_gain_kwh_m2_day) - float(option_heat_gain_kwh_m2_day))
-    daily_thermal_kwh = thermal_drop_kwh_m2_day * area_m2
-
-    # Conservative min saving uses higher COP; max saving uses lower COP
-    daily_elec_min = round(daily_thermal_kwh / ASSUMED_AC_COP_MAX, 3)
-    daily_elec_max = round(daily_thermal_kwh / ASSUMED_AC_COP_MIN, 3)
-    daily_rs_min = round(daily_elec_min * float(tariff_rs_per_kwh), 2)
-    daily_rs_max = round(daily_elec_max * float(tariff_rs_per_kwh), 2)
-
-    # Compute LBNL-based annual benchmark strictly via calc/savings.py without blending
-    calc_out = calculate_options(
-        roof_area_sqft=float(roof_area_sqft),
-        budget_rs=float(budget_rs),
-        monthly_bill_rs=float(monthly_bill_rs),
-        tariff_rs_per_kwh=float(tariff_rs_per_kwh),
-        roof_is_dark=bool(roof_is_dark),
-        insulated=insulated,
-        cooling="ac",
-        roof_type=roof_type or "RCC flat",
-    )
-    lbnl_match = next((o for o in calc_out["options"] if o["id"] == option_id), None)
-    lbnl_saving = lbnl_match["annual_saving_rs"] if lbnl_match else None
-
+    """Flux-based electricity/COP estimates are disabled on Lab (Phase C3 honesty gate)."""
     return {
-        "show_rupees": True,
-        "physics_ac_estimate": {
-            "cop_min": ASSUMED_AC_COP_MIN,
-            "cop_max": ASSUMED_AC_COP_MAX,
-            "daily_kwh_min": daily_elec_min,
-            "daily_kwh_max": daily_elec_max,
-            "daily_rs_min": daily_rs_min,
-            "daily_rs_max": daily_rs_max,
-            "is_assumption": True,
-        },
-        "lbnl_study_estimate": lbnl_saving if isinstance(lbnl_saving, dict) else None,
-        "lbnl_study_source": lbnl_match.get("saving_source") if lbnl_match else None,
+        "show_rupees": False,
+        "physics_ac_estimate": None,
+        "lbnl_study_estimate": None,
+        "disabled_reason": (
+            "Flux-based COP/rupee estimates are disabled in Lab because secondary "
+            "slab/insulation interface flux predictions diverged by up to 36.9% in validation."
+        ),
     }

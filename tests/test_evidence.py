@@ -27,17 +27,31 @@ def test_evidence_page_live_repo_state(monkeypatch):
     summary = summarize_evidence_state()
     assert summary["validation_passed"] is True
     assert summary["is_blocked"] is False
+    assert summary["is_partly"] is True
     assert summary["plot_exists"] is True
     assert summary["sourced_count"] == 4
     assert summary["null_count"] == 16
+    assert len(summary["exploration_reports"]) == 3
 
     at = AppTest.from_file(APP_PATH, default_timeout=120)
     at.run()
     at.switch_page("app_pages/evidence.py").run()
+    at.segmented_control(key="lang_toggle").set_value("en").run()
 
     assert len(at.exception) == 0
     md_all = "\n".join(m.value for m in at.markdown)
+    info_all = "\n".join(i.value for i in at.info)
     assert "partly reproduces the measurements" in md_all
+    assert "29 percent" in md_all
+    assert "about 5-6 C of the black-vs-white difference is not explained" in md_all
+    assert "partly supported" in md_all
+    assert "consistent with, based on one data point" in md_all
+    assert "cannot tell" in md_all
+    assert "whole-phase maxima" in info_all and "added post-hoc after seeing results" in info_all
+    posthoc_expanders = [e for e in at.expander if "POST-HOC EXPLORATION" in e.label]
+    assert len(posthoc_expanders) == 1
+    assert posthoc_expanders[0].proto.expanded is False
+    assert "hourly_figures_table.md" in md_all
     assert "NDMA" in md_all and "TARU" in md_all and "LBNL" in md_all and "Open-Meteo" in md_all
     assert "ERA5" in md_all
     assert "1-D" in md_all

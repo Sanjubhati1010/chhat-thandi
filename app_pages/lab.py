@@ -12,43 +12,18 @@ import sim.layers as sim_layers
 from sim.engine import SimulationConfig
 from sim.layers import InnerBoundaryCondition, RoofAssembly
 from sim.metrics import compute_metrics
-from ui.components import badge, card, empty_state, error_state, metric_tile, section_header
+from ui.components import badge, card, empty_state, error_state, metric_tile, section_header, warning_callout
 import ui.lab_logic as lab_logic
 from ui.lab_logic import (
     LAB_BASELINE_SPECS,
     LAB_OPTION_SPECS,
     TrustStatus,
-    compute_ac_physics_vs_lbnl,
     extract_peak_day_24h,
 )
-from ui.state import LANG_SESSION_KEY, RoofProfile, get_roof_profile, is_feature_enabled
-from ui.strings import STRINGS, get_strings
+import ui.state as ui_state
+from ui.state import LANG_SESSION_KEY, RoofProfile, get_roof_profile
+from ui.strings import get_strings
 from ui.theme import COLORS
-
-
-def _format_inr(amount: float) -> str:
-    rounded = round(float(amount), 2)
-    if rounded.is_integer():
-        int_str = str(int(rounded))
-        dec_str = ""
-    else:
-        int_part, dec_str = f"{rounded:.2f}".split(".")
-        int_str = int_part
-        dec_str = "." + dec_str
-
-    if len(int_str) <= 3:
-        grouped = int_str
-    else:
-        last3 = int_str[-3:]
-        rest = int_str[:-3]
-        groups = []
-        while len(rest) > 2:
-            groups.append(rest[-2:])
-            rest = rest[:-2]
-        if rest:
-            groups.append(rest)
-        grouped = ",".join(reversed(groups)) + "," + last3
-    return f"₹{grouped}{dec_str}"
 
 
 def _format_disabled_reason(status: TrustStatus, s: dict[str, Any]) -> str:
@@ -69,13 +44,41 @@ def _build_24h_temp_figure(
     option_label: str,
     diurnal: dict[str, list[float]],
     s: dict[str, Any],
+    error_band_C: float | None = None,
 ) -> go.Figure:
     fig = go.Figure()
     hours = diurnal["hour"]
+    outer = diurnal["outer_surface_C"]
+
+    if error_band_C is not None and error_band_C > 0:
+        upper = [t + error_band_C for t in outer]
+        lower = [t - error_band_C for t in outer]
+        fig.add_trace(
+            go.Scatter(
+                x=hours,
+                y=upper,
+                mode="lines",
+                line=dict(width=0),
+                showlegend=False,
+                hoverinfo="skip",
+            )
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=hours,
+                y=lower,
+                mode="lines",
+                line=dict(width=0),
+                fill="tonexty",
+                fillcolor="rgba(232, 163, 61, 0.22)",
+                name=s["lab_error_band_trace"].format(band=error_band_C),
+            )
+        )
+
     fig.add_trace(
         go.Scatter(
             x=hours,
-            y=diurnal["outer_surface_C"],
+            y=outer,
             name=s["lab_trace_outer"],
             mode="lines",
             line=dict(color=COLORS["amber"], width=2.5, dash="solid"),
@@ -104,52 +107,33 @@ def _build_24h_temp_figure(
         xaxis_title=s["lab_axis_hour"],
         yaxis_title=s["lab_axis_temp"],
         template="plotly_white",
-        height=290,
-        margin=dict(l=36, r=12, t=54, b=36),
+        height=300,
+        margin=dict(l=36, r=12, t=60, b=36),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0.0),
     )
     return fig
 
 
-def _build_flux_bar_figure(
-    labels: list[str],
-    peak_flux_vals: list[float],
-    s: dict[str, Any],
-) -> go.Figure:
-    colors = [COLORS["text_body"]] + [COLORS["primary"]] * max(0, len(labels) - 1)
-    fig = go.Figure(
-        data=[
-            go.Bar(
-                x=labels,
-                y=peak_flux_vals,
-                marker_color=colors[: len(labels)],
-                text=[f"{v:.1f}" for v in peak_flux_vals],
-                textposition="auto",
-            )
-        ]
-    )
-    fig.update_layout(
-        title=s["lab_chart_flux_title"],
-        yaxis_title=s["lab_axis_flux"],
-        template="plotly_white",
-        height=270,
-        margin=dict(l=36, r=12, t=46, b=40),
-    )
-    return fig
-
-
 def render_lab_page() -> None:
-    if not is_feature_enabled("lab"):
+    if not ui_state.is_feature_enabled("lab"):
         st.stop()
 
     lang = st.session_state.get(LANG_SESSION_KEY, "hi")
     s = get_strings(lang)
 
     section_header(s["lab_title"], icon=":material/science:", caption=s["lab_subtitle"])
+    # Mandatory validation scope warning shown on every Lab screen
+    warning_callout(
+        s["lab_trust_title"],
+        [s["lab_scope_warning"], s["lab_temp_only_note"]],
+        key="lab_scope_box",
+        icon=":material/warning:",
+    )
 
     profile: RoofProfile | None = get_roof_profile()
     if profile is None or profile.area_sqft is None or profile.tariff is None:
         empty_state(s["lab_need_profile"], icon=":material/roofing:")
+        st.caption(s["footer"])
         return
 
     roof_label = s["roof_types"].get(profile.roof_type or "", str(profile.roof_type or ""))
@@ -184,6 +168,7 @@ def render_lab_page() -> None:
 
     if not verified_baselines or not verified_options:
         st.warning(s["lab_no_verified_options"], icon=":material/warning:")
+        st.caption(s["footer"])
         return
 
     with card(key="lab_controls_card"):
@@ -218,6 +203,7 @@ def render_lab_page() -> None:
         )
 
     if not run_clicked:
+        st.caption(s["footer"])
         return
 
     try:
@@ -225,6 +211,7 @@ def render_lab_page() -> None:
         weather = lab_logic.fetch_jaipur_period_weather(month_int)
     except Exception as exc:
         error_state(s["lab_weather_error"].format(err=exc))
+        st.caption(s["footer"])
         return
 
     layers_map = sim_layers.load_layers()
@@ -237,13 +224,10 @@ def render_lab_page() -> None:
     base_asm = RoofAssembly([layers_map[lid] for lid in base_spec.layer_ids], inner_bc)
     base_res = sim_engine.run_simulation(base_asm, weather, sim_cfg)
     base_metrics = compute_metrics(base_res, degree_hour_base_C=35.0)
-    base_peak_flux = float(max(base_metrics["hourly_heat_flux_in_W_m2"]))
     base_peak_in = float(base_metrics["peak_inner_surface_temp_C"])
-    base_gain = float(base_metrics["roof_heat_gain_kWh_m2_day"])
+    error_band_C = lab_logic.compute_blind_temp_error_band()
 
-    flux_labels = [option_names.get(baseline_id, baseline_id)]
-    flux_values = [base_peak_flux]
-    opt_outputs: list[tuple[str, dict[str, Any], dict[str, list[float]], dict[str, Any]]] = []
+    st.info(s["lab_comfort_only_note"], icon=":material/thermostat:")
 
     for oid in selected_options:
         sp = spec_by_id[oid]
@@ -251,37 +235,10 @@ def render_lab_page() -> None:
         res = sim_engine.run_simulation(asm, weather, sim_cfg)
         met = compute_metrics(res, degree_hour_base_C=35.0)
         diurnal = extract_peak_day_24h(res, weather)
-        econ = compute_ac_physics_vs_lbnl(
-            option_id=sp.calc_option_id or oid,
-            baseline_heat_gain_kwh_m2_day=base_gain,
-            option_heat_gain_kwh_m2_day=float(met["roof_heat_gain_kWh_m2_day"]),
-            roof_area_sqft=float(profile.area_sqft),
-            tariff_rs_per_kwh=float(profile.tariff),
-            cooling=profile.cooling,
-            roof_is_dark=profile.dark,
-            insulated=profile.insulated,
-            roof_type=profile.roof_type or "RCC flat",
-            budget_rs=float(profile.budget_rs or 0.0),
-            monthly_bill_rs=float(profile.monthly_bill_rs or 0.0),
-        )
-        flux_labels.append(option_names.get(oid, oid))
-        flux_values.append(float(max(met["hourly_heat_flux_in_W_m2"])))
-        opt_outputs.append((oid, met, diurnal, econ))
 
-    if profile.cooling in ("fan", "cooler"):
-        st.info(s["lab_comfort_only_note"], icon=":material/thermostat:")
-
-    st.plotly_chart(
-        _build_flux_bar_figure(flux_labels, flux_values, s),
-        width="stretch",
-        key="lab_flux_chart",
-    )
-
-    for oid, met, diurnal, econ in opt_outputs:
         name = option_names.get(oid, oid)
         peak_drop = base_peak_in - float(met["peak_inner_surface_temp_C"])
         hours_35 = float(met["hours_inner_above_35C"])
-        heat_gain = float(met["roof_heat_gain_kWh_m2_day"])
 
         with card(key=f"lab_result_{oid}"):
             section_header(name, icon=":material/roofing:")
@@ -289,44 +246,14 @@ def render_lab_page() -> None:
 
             metric_tile(s["lab_tile_peak_drop"], f"{peak_drop:+.1f} °C", highlight=True)
             metric_tile(s["lab_tile_hours_35"], f"{hours_35:.1f} {s['lab_hours_unit']}")
-            metric_tile(s["lab_tile_heat_gain"], f"{heat_gain:.2f} kWh/m²/day")
 
             st.plotly_chart(
-                _build_24h_temp_figure(name, diurnal, s),
+                _build_24h_temp_figure(name, diurnal, s, error_band_C=error_band_C),
                 width="stretch",
                 key=f"lab_temp_chart_{oid}",
             )
-
-            if econ["show_rupees"]:
-                section_header(s["lab_ac_section_title"], icon=":material/bolt:")
-                col_phys, col_lbnl = st.columns(2)
-                phys = econ["physics_ac_estimate"]
-                with col_phys:
-                    with card(key=f"lab_ac_phys_{oid}"):
-                        st.markdown(
-                            f"**{s['lab_ac_physics_title'].format(cop_min=phys['cop_min'], cop_max=phys['cop_max'])}**"
-                        )
-                        badge(s["lab_ac_assumption_tag"], icon=":material/science:", color="orange")
-                        st.markdown(
-                            s["lab_ac_physics_body"].format(
-                                kwh_min=phys["daily_kwh_min"],
-                                kwh_max=phys["daily_kwh_max"],
-                                rs_min=_format_inr(phys["daily_rs_min"]),
-                                rs_max=_format_inr(phys["daily_rs_max"]),
-                                tariff=profile.tariff,
-                            )
-                        )
-                with col_lbnl:
-                    with card(key=f"lab_ac_lbnl_{oid}"):
-                        st.markdown(f"**{s['lab_ac_lbnl_title']}**")
-                        lbnl = econ["lbnl_study_estimate"]
-                        if isinstance(lbnl, dict):
-                            badge(s["estimate_word"], icon=":material/menu_book:", color="blue")
-                            st.markdown(
-                                f"**{_format_inr(lbnl['min'])} - {_format_inr(lbnl['max'])}** / {s['per_year']}"
-                            )
-                        else:
-                            empty_state(s["lab_ac_lbnl_unavailable"], icon=":material/info:")
+            if error_band_C is not None:
+                st.caption(s["lab_error_band_caption"].format(band=error_band_C))
 
     st.caption(s["footer"])
 
