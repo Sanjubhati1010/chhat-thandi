@@ -235,6 +235,15 @@ def render_evidence_page(
         if ev["plot_exists"]:
             st.image(str(ev["plot_path"]), caption=s["evidence_plot_caption"])
 
+    with card(key="evidence_log_card"):
+        section_header(s["evidence_log_title"], icon=":material/history:")
+        st.info(s["evidence_log_disclosure"], icon=":material/visibility:")
+        log_df = pd.DataFrame(
+            s["evidence_log_rows"],
+            columns=list(s["evidence_log_cols"]),
+        )
+        st.dataframe(log_df, width="stretch", hide_index=True)
+
     if ev["exploration_reports"]:
         with st.expander(
             s["evidence_posthoc_expander"],

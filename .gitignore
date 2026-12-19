@@ -19,8 +19,9 @@ chroma_db/*
 !chroma_db/.gitkeep
 *.sqlite3
 
-# Third-party PDFs & local test photos
+# Third-party PDFs, local test photos & private field readings
 data/*.pdf
+data/field/
 photos_test/
 data_cache/
 

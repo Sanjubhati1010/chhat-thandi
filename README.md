@@ -2,7 +2,7 @@
 
 A Hindi-first cool roof advisor for low-income homes in Rajasthan, India. Users enter their roof type, area, budget, electricity bill, tariff, cooling appliance, and optional roof photo/question, and the app surfaces budget-filtered cool-roof options, structural safety warnings, retrieved document citations, and clearly labelled savings estimates.
 
-For deeper technical details, see [docs/MODEL_CARD.md](docs/MODEL_CARD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [docs/FIELD_TEST.md](docs/FIELD_TEST.md).
+For deeper technical details, see [docs/MODEL_CARD.md](docs/MODEL_CARD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/FIELD_TEST.md](docs/FIELD_TEST.md), [docs/FIELD_PROTOCOL.md](docs/FIELD_PROTOCOL.md), and [docs/FIELD_CRITERIA.md](docs/FIELD_CRITERIA.md).
 
 ## Architecture & Highlights
 
@@ -60,6 +60,11 @@ Place the two third-party source PDFs in `data/` using these exact file names be
   ```powershell
   python scripts/photo_check.py
   ```
+- **Optional — compare private field readings (`data/field/`, gitignored) against the frozen model and generate `reports/field_report.md`:**
+  ```powershell
+  python scripts/field_compare.py data/field/your_site_readings.csv
+  ```
+  > **Field data privacy rule:** Raw site CSVs inside `data/field/` (copied from `data/field/field_readings_template.csv`) use anonymous `site_id` codes and 2-decimal coordinates only, stay gitignored, and must never be committed or published—**only aggregated results may be shared** (`reports/field_report.md`).
 
 ## Related Work
 

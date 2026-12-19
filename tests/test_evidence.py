@@ -43,11 +43,14 @@ def test_evidence_page_live_repo_state(monkeypatch):
     info_all = "\n".join(i.value for i in at.info)
     assert "partly reproduces the measurements" in md_all
     assert "29 percent" in md_all
-    assert "about 5-6 C of the black-vs-white difference is not explained" in md_all
+    assert "about 5-6 C" not in md_all
+    assert "20.1 °C" in md_all
+    assert "mixed different periods" in md_all
     assert "partly supported" in md_all
     assert "consistent with, based on one data point" in md_all
     assert "cannot tell" in md_all
-    assert "whole-phase maxima" in info_all and "added post-hoc after seeing results" in info_all
+    assert "whole-phase maxima" in info_all and "added after seeing validation results" in info_all
+    assert "results were seen before steps 2, 3, and 4" in info_all
     posthoc_expanders = [e for e in at.expander if "POST-HOC EXPLORATION" in e.label]
     assert len(posthoc_expanders) == 1
     assert posthoc_expanders[0].proto.expanded is False
@@ -56,9 +59,12 @@ def test_evidence_page_live_repo_state(monkeypatch):
     assert "NDMA" in md_all and "TARU" in md_all and "LBNL" in md_all and "Open-Meteo" in md_all
     assert "ERA5" in md_all
     assert "1-D" in md_all
-    assert len(at.dataframe) == 2
-    cov_df = at.dataframe[0].value
-    pages_df = at.dataframe[1].value
+    assert len(at.dataframe) == 3
+    log_df = at.dataframe[0].value
+    cov_df = at.dataframe[1].value
+    pages_df = at.dataframe[2].value
+    assert len(log_df) == 4
+    assert "Window-matched check" in str(log_df.iloc[3, 1])
     assert len(cov_df) == 16
     assert len(pages_df) == 7
     assert any("xps_foam" in str(v) for v in cov_df.iloc[:, 2])

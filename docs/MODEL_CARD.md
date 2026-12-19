@@ -30,7 +30,8 @@
   - Homogeneous slab step-change matches 80-mode Fourier series within `< 1.5%` for `t >= 1200 s`.
   - Mesh/time-step convergence (`dx/2 = 2.5 mm`, `dt/2 = 150 s`): peak temp and daily gain shift by `<= 0.032%`.
 - **Empirical Field Validation (`scripts/validate.py`, `reports/validation_report.md`):**
-  - **Current Status: `BLOCKED`** because all validation layers (`bare_concrete_slab`, `white_cool_coating`, `black_roof_coating`) in `config/layers.yaml` have `null` physical properties. Validation verdict has not yet been evaluated against Satyam Learning Center measurements (`54.7 °C`, `41.2 °C`, `71.3 °C`, `38.3 °C`, `39.6 °C`).
+  - **Official Frozen Verdict (Phase C2):** **`partly reproduces the measurements`** — blind Phase II/III max outer-surface temperatures fall within `9.1%` (`6.5 °C`), Phase II Black minus White `ΔT = 21.4 °C` vs `30.1 °C` measured (`-28.9%`), and secondary slab/insulation interface flux diverges by up to `36.9%` (`4.6 W/m²`).
+  - **Validation Freeze Rule (Phase C3-c):** **No further model changes, recalibrations, or post-hoc variants will be made for this LBNL/IIIT Hyderabad dataset (`data/1026804.pdf`).** Any future model variant or film-coefficient/aging change must be evaluated on **new independent data** rather than re-testing against these already-seen 2006 Satyam Learning Center measurements.
 - **Retrieval Benchmark (`tests/retrieval_cases.yaml`):**
   - Offline retrieval regression checks track relevant Hinglish/English/Devanagari queries vs anchored off-topic queries; `OFF-21`, `REL-29`, and `OFF-30` remain documented `xfail` edge cases.
 - **Automated Test Suite:** Run `pytest` locally to verify all unit, regression, Monte Carlo, agent, and Streamlit `AppTest` checks (see `README.md`).
